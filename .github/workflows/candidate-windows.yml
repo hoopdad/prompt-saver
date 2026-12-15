@@ -1,0 +1,66 @@
+name: Windows candidate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  candidate:
+    name: Native candidate (${{ matrix.rid }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            rid: win-x64
+          - runner: windows-11-arm
+            rid: win-arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          global-json-file: global.json
+      - name: Resolve supported servicing runtime
+        id: runtime
+        shell: pwsh
+        run: .\scripts\Get-SupportedRuntime.ps1
+      - name: Build and test natively
+        shell: pwsh
+        run: .\scripts\Invoke-LocalCi.ps1
+      - name: Publish both RIDs and verify strict MSI contracts
+        shell: pwsh
+        env:
+          RUNTIME_VERSION: ${{ steps.runtime.outputs.version }}
+        run: .\scripts\Build-WindowsPackages.ps1 -RuntimeIdentifier all -RuntimeFrameworkVersion $env:RUNTIME_VERSION
+      - name: Extract and audit native candidate bytes
+        shell: pwsh
+        env:
+          RID: ${{ matrix.rid }}
+        run: |
+          [xml] $project = Get-Content .\src\PromptSaver.Desktop\PromptSaver.Desktop.csproj
+          $version = [string]$project.Project.PropertyGroup.VersionPrefix
+          .\scripts\Test-InstallerPayload.ps1 -Installer ".\artifacts\installers\$env:RID\PromptSaver-$version-$env:RID.msi" -RuntimeIdentifier $env:RID -ExpectedPublishDirectory ".\artifacts\publish\$env:RID" -OutputDirectory .\artifacts\security\candidate
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: candidate-evidence-${{ matrix.rid }}
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            artifacts/security/**/*.json
+            artifacts/security/**/*.log
+            artifacts/installers/**/*.msi
+            artifacts/manifests/*
+            **/TestResults/**

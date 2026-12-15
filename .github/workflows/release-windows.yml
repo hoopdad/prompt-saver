@@ -4,111 +4,216 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: SemVer package version
+        description: Reviewed main VersionPrefix (fresh three-part MSI version)
         required: true
-        default: 1.0.0
-  push:
-    tags:
-      - 'v*'
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: signed-windows-release
+  cancel-in-progress: false
 
 jobs:
+  candidate:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/candidate-windows.yml
+
   signed-windows-release:
+    needs: candidate
+    if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
+    timeout-minutes: 50
     environment: release-signing
+    outputs:
+      version: ${{ steps.version.outputs.value }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
           global-json-file: global.json
-          cache: true
-          cache-dependency-path: '**/packages.lock.json'
-      - name: Resolve version
+      - name: Validate reviewed main and fresh version
         id: version
         shell: pwsh
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          $version = '${{ inputs.version }}'
-          if ([string]::IsNullOrWhiteSpace($version)) {
-            $version = '${{ github.ref_name }}'.TrimStart('v')
-          }
-          if ($version -notmatch '^\d+\.\d+\.\d+$') {
-            throw "Version must be three-part SemVer for MSI: $version"
-          }
-          "value=$version" >> $env:GITHUB_OUTPUT
-      - name: Run release quality checks
+          $version = $env:REQUESTED_VERSION
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Version must be three-part SemVer.' }
+          [xml] $project = Get-Content .\src\PromptSaver.Desktop\PromptSaver.Desktop.csproj
+          if ($version -ne [string]$project.Project.PropertyGroup.VersionPrefix) { throw 'Commit the requested VersionPrefix through reviewed main first.' }
+          $main = git rev-parse origin/main
+          if ($LASTEXITCODE -ne 0 -or $main -ne $env:GITHUB_SHA) { throw 'Release must use current reviewed main.' }
+          $releases = gh api "repos/$env:GH_REPO/releases" --paginate --jq '.[].tag_name'
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot verify existing releases.' }
+          if ("v$version" -in $releases) { throw 'Version already has a release; assets cannot be replaced.' }
+          git show-ref --verify --quiet "refs/tags/v$version"
+          if ($LASTEXITCODE -eq 0) { throw 'Version tag already exists; choose a fresh version.' }
+          if ($LASTEXITCODE -ne 1) { throw 'Cannot check version tag.' }
+          "value=$version" | Add-Content $env:GITHUB_OUTPUT
+      - name: Audit source dependencies and build tools
         shell: pwsh
-        run: .\scripts\Invoke-LocalCi.ps1
+        run: .\scripts\Test-SourceSecurity.ps1
+      - name: Resolve runtime
+        id: runtime
+        shell: pwsh
+        run: .\scripts\Get-SupportedRuntime.ps1
       - name: Build unsigned inputs
         shell: pwsh
-        run: .\scripts\Build-WindowsPackages.ps1 -RuntimeIdentifier all -Version '${{ steps.version.outputs.value }}' -SkipPackageTests
-      - name: Materialize protected signing certificate
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+          RUNTIME_VERSION: ${{ steps.runtime.outputs.version }}
+        run: .\scripts\Build-WindowsPackages.ps1 -RuntimeIdentifier all -Version $env:VERSION -RuntimeFrameworkVersion $env:RUNTIME_VERSION -SkipPackageTests
+      - name: Sign executables, package, sign and verify final installers
         shell: pwsh
         env:
+          VERSION: ${{ steps.version.outputs.value }}
           WINDOWS_SIGNING_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_SIGNING_CERTIFICATE_BASE64 }}
+          WINDOWS_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_SIGNING_CERTIFICATE_PASSWORD }}
         run: |
-          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_SIGNING_CERTIFICATE_BASE64)) {
-            throw 'The protected release-signing environment must provide WINDOWS_SIGNING_CERTIFICATE_BASE64.'
+          $certificate = "$env:RUNNER_TEMP\PromptSaver-signing.pfx"
+          try {
+            if (!$env:WINDOWS_SIGNING_CERTIFICATE_BASE64 -or !$env:WINDOWS_SIGNING_CERTIFICATE_PASSWORD) {
+              throw 'Public signed publication is blocked: configure the protected signing certificate and password. Candidate validation does not require these secrets.'
+            }
+            [IO.File]::WriteAllBytes($certificate, [Convert]::FromBase64String($env:WINDOWS_SIGNING_CERTIFICATE_BASE64))
+            .\scripts\Sign-WindowsArtifacts.ps1 -Path .\artifacts\publish -CertificatePath $certificate -CertificatePassword $env:WINDOWS_SIGNING_CERTIFICATE_PASSWORD
+            .\scripts\Build-WindowsPackages.ps1 -RuntimeIdentifier all -Version $env:VERSION -SkipPublish -SkipPackageTests
+            .\scripts\Sign-WindowsArtifacts.ps1 -Path .\artifacts\installers -CertificatePath $certificate -CertificatePassword $env:WINDOWS_SIGNING_CERTIFICATE_PASSWORD
+            .\scripts\New-WindowsPackageManifest.ps1 -ArtifactsDirectory .\artifacts -Version $env:VERSION
+            $env:PROMPTSAVER_ARTIFACTS = "$PWD\artifacts"
+            $env:PROMPTSAVER_PACKAGE_VERSION = $env:VERSION
+            dotnet test --project .\tests\PromptSaver.Package.Tests\PromptSaver.Package.Tests.csproj -c Release -p:TreatWarningsAsErrors=true
+            if ($LASTEXITCODE -ne 0) { throw 'Signed package contracts failed.' }
+          } finally {
+            if (Test-Path -LiteralPath $certificate) { Remove-Item -LiteralPath $certificate -Force }
           }
-          [IO.File]::WriteAllBytes(
-            "$env:RUNNER_TEMP\PromptSaver-signing.pfx",
-            [Convert]::FromBase64String($env:WINDOWS_SIGNING_CERTIFICATE_BASE64))
-      - name: Sign published executables
-        shell: pwsh
-        env:
-          WINDOWS_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_SIGNING_CERTIFICATE_PASSWORD }}
-        run: |
-          .\scripts\Sign-WindowsArtifacts.ps1 `
-            -Path .\artifacts\publish `
-            -CertificatePath "$env:RUNNER_TEMP\PromptSaver-signing.pfx" `
-            -CertificatePassword $env:WINDOWS_SIGNING_CERTIFICATE_PASSWORD
-      - name: Rebuild installers from signed inputs
-        shell: pwsh
-        run: .\scripts\Build-WindowsPackages.ps1 -RuntimeIdentifier all -Version '${{ steps.version.outputs.value }}' -SkipPublish -SkipPackageTests
-      - name: Sign installers
-        shell: pwsh
-        env:
-          WINDOWS_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_SIGNING_CERTIFICATE_PASSWORD }}
-        run: |
-          .\scripts\Sign-WindowsArtifacts.ps1 `
-            -Path .\artifacts\installers `
-            -CertificatePath "$env:RUNNER_TEMP\PromptSaver-signing.pfx" `
-            -CertificatePassword $env:WINDOWS_SIGNING_CERTIFICATE_PASSWORD
-          .\scripts\New-WindowsPackageManifest.ps1 `
-            -ArtifactsDirectory .\artifacts `
-            -Version '${{ steps.version.outputs.value }}'
-      - name: Verify signed packages
-        shell: pwsh
-        run: |
-          $env:PROMPTSAVER_ARTIFACTS = "$PWD\artifacts"
-          $env:PROMPTSAVER_PACKAGE_VERSION = '${{ steps.version.outputs.value }}'
-          dotnet test --project .\tests\PromptSaver.Package.Tests\PromptSaver.Package.Tests.csproj -c Release -p:TreatWarningsAsErrors=true
-      - name: Upload signed release artifacts
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: PromptSaver-${{ steps.version.outputs.value }}-signed-windows
+          name: signed-inputs
           if-no-files-found: error
-          retention-days: 90
+          retention-days: 14
           path: |
             artifacts/installers/**/*.msi
-            artifacts/manifests/*
-      - name: Publish GitHub release assets
-        if: startsWith(github.ref, 'refs/tags/')
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
+            artifacts/manifests/*.spdx.json
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-build-diagnostics
+          path: artifacts/security
+          if-no-files-found: warn
+          retention-days: 30
+
+  final-audit:
+    name: Final signed audit (${{ matrix.rid }})
+    needs: signed-windows-release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            rid: win-x64
+          - runner: windows-11-arm
+            rid: win-arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RID: ${{ matrix.rid }}
+      VERSION: ${{ needs.signed-windows-release.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: signed-inputs
+          path: artifacts
+      - shell: pwsh
         run: |
-          gh release view '${{ github.ref_name }}' *> $null
-          if ($LASTEXITCODE -ne 0) {
-            gh release create '${{ github.ref_name }}' --verify-tag --title 'Prompt Saver ${{ steps.version.outputs.value }}' --generate-notes
+          $msi = ".\artifacts\installers\$env:RID\PromptSaver-$env:VERSION-$env:RID.msi"
+          $signature = Get-AuthenticodeSignature $msi
+          if ($signature.Status -ne 'Valid' -or !$signature.TimeStamperCertificate) { throw 'Final MSI signature/timestamp is invalid.' }
+          .\scripts\Test-InstallerPayload.ps1 -Installer $msi -RuntimeIdentifier $env:RID -OutputDirectory .\artifacts\security\final
+          $exe = Get-ChildItem .\artifacts\security\final\extracted -Filter PromptSaver.Desktop.exe -Recurse -File
+          $exeSignature = Get-AuthenticodeSignature $exe.FullName
+          if ($exeSignature.Status -ne 'Valid' -or !$exeSignature.TimeStamperCertificate -or $exeSignature.SignerCertificate.Thumbprint -ne $signature.SignerCertificate.Thumbprint) { throw 'Final EXE signature/timestamp does not match MSI signer.' }
+          New-Item .\final-assets -ItemType Directory | Out-Null
+          Copy-Item $msi ".\final-assets\PromptSaver-$env:VERSION-$env:RID.msi"
+          Copy-Item ".\artifacts\manifests\PromptSaver-$env:VERSION-$env:RID.spdx.json" .\final-assets
+          Copy-Item .\artifacts\security\final\scan\sbom.cdx.json ".\final-assets\PromptSaver-$env:VERSION-$env:RID.cdx.json"
+          Copy-Item .\artifacts\security\final\scan\inventory.json ".\final-assets\PromptSaver-$env:VERSION-$env:RID.inventory.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: final-assets-${{ matrix.rid }}
+          path: final-assets
+          if-no-files-found: error
+          retention-days: 14
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: final-diagnostics-${{ matrix.rid }}
+          path: |
+            artifacts/security/**/*.json
+            artifacts/security/**/*.log
+          if-no-files-found: warn
+          retention-days: 30
+
+  publish:
+    needs: [signed-windows-release, final-audit]
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    environment: release-signing
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.signed-windows-release.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: final-assets-*
+          merge-multiple: true
+          path: final-assets
+      - name: Bind exact final assets to source and checksums
+        shell: pwsh
+        run: |
+          $expected = foreach ($rid in @('win-x64', 'win-arm64')) {
+            foreach ($extension in @('msi', 'spdx.json', 'cdx.json', 'inventory.json')) { "PromptSaver-$env:VERSION-$rid.$extension" }
           }
-          $assets = @(
-            Get-ChildItem .\artifacts\installers -Filter *.msi -File -Recurse
-            Get-Item .\artifacts\manifests\SHA256SUMS.txt
-            Get-ChildItem .\artifacts\manifests -Filter 'PromptSaver-${{ steps.version.outputs.value }}-*.spdx.json' -File
-          ) | ForEach-Object FullName
-          gh release upload '${{ github.ref_name }}' $assets --clobber
-          if ($LASTEXITCODE -ne 0) {
-            throw 'GitHub release asset upload failed.'
+          $files = @(Get-ChildItem .\final-assets -File | Sort-Object Name)
+          if (Compare-Object @($expected | Sort-Object) @($files.Name | Sort-Object)) { throw 'Final asset whitelist mismatch.' }
+          @{ version = $env:VERSION; sourceCommit = $env:GITHUB_SHA; run = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"; artifacts = @($files | ForEach-Object { @{ name = $_.Name; sha256 = (Get-FileHash $_.FullName).Hash.ToLowerInvariant() } }) } |
+            ConvertTo-Json -Depth 20 | Set-Content .\final-assets\release-record.json
+          Get-ChildItem .\final-assets -File | Sort-Object Name | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLowerInvariant())  $($_.Name)" } | Set-Content .\final-assets\SHA256SUMS.txt
+      - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: final-assets/*
+      - name: Create complete draft then publish once
+        shell: pwsh
+        run: |
+          $assets = @(Get-ChildItem .\final-assets -File | ForEach-Object FullName)
+          gh release create "v$env:VERSION" $assets --target $env:GITHUB_SHA --draft --title "Prompt Saver $env:VERSION" --generate-notes
+          if ($LASTEXITCODE -ne 0) { throw 'Draft creation failed. Never retry an uncertain release mutation without inspection.' }
+          $release = gh api "repos/$env:GH_REPO/releases/tags/v$env:VERSION" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or !$release.draft -or $release.assets.Count -ne $assets.Count) { throw 'Draft assets incomplete; leave draft unpublished for investigation.' }
+          foreach ($file in Get-ChildItem .\final-assets -File) {
+            $remote = @($release.assets | Where-Object name -eq $file.Name)
+            if ($remote.Count -ne 1 -or $remote[0].digest -ne "sha256:$((Get-FileHash $file.FullName).Hash.ToLowerInvariant())") { throw "Draft digest mismatch: $($file.Name)" }
           }
+          gh release edit "v$env:VERSION" --draft=false
+          if ($LASTEXITCODE -ne 0) { throw 'Publication uncertain; inspect release, do not retry automatically.' }
+          $published = gh api "repos/$env:GH_REPO/releases/tags/v$env:VERSION" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $published.draft -or !$published.immutable) { throw 'Release immutability was not confirmed; administrator investigation required.' }

@@ -5,6 +5,8 @@ param(
 
     [string] $Version,
 
+    [string] $RuntimeFrameworkVersion,
+
     [switch] $SkipPublish,
 
     [switch] $SkipPackageTests
@@ -22,6 +24,9 @@ if ([string]::IsNullOrWhiteSpace($Version)) {
 }
 if ($Version -notmatch '^\d+\.\d+\.\d+$') {
     throw "Version must be three-part SemVer for MSI: $Version"
+}
+if ($RuntimeFrameworkVersion -and $RuntimeFrameworkVersion -notmatch '^\d+\.\d+\.\d+$') {
+    throw "Invalid runtime servicing version: $RuntimeFrameworkVersion"
 }
 $versionParts = $Version.Split('.') | ForEach-Object { [int]$_ }
 if ($versionParts[0] -gt 255 -or $versionParts[1] -gt 255 -or $versionParts[2] -gt 65535) {
@@ -112,6 +117,12 @@ foreach ($rid in $rids) {
             [void](Reset-OutputDirectory -Path $publishDirectory)
         }
 
+        $runtimeArguments = @()
+        if ($RuntimeFrameworkVersion) {
+            $runtimeArguments = @("-p:RuntimeFrameworkVersion=$RuntimeFrameworkVersion")
+        }
+        dotnet restore "$repositoryRoot\src\PromptSaver.Desktop\PromptSaver.Desktop.csproj" --locked-mode @runtimeArguments
+        if ($LASTEXITCODE -ne 0) { throw "Runtime-specific locked restore failed for $rid." }
         dotnet publish "$repositoryRoot\src\PromptSaver.Desktop\PromptSaver.Desktop.csproj" `
             -c Release `
             -r $rid `
@@ -120,6 +131,7 @@ foreach ($rid in $rids) {
             -p:PublishProfile=$rid `
             -p:Version=$Version `
             -p:ContinuousIntegrationBuild=true `
+            @runtimeArguments `
             -o $publishDirectory
         if ($LASTEXITCODE -ne 0) {
             throw "dotnet publish failed for $rid."
