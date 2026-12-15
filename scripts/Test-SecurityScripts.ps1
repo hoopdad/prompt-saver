@@ -72,6 +72,39 @@ try {
             if (($issueOperations -join ',') -ne $Case.operations) { throw 'Maintenance issue deduplication regression.' }
         } $case "$PSScriptRoot\Sync-SecurityIssue.ps1"
     }
+    $releaseWorkflow = Get-Content "$root\.github\workflows\release-windows.yml" -Raw
+    $versionStep = [regex]::Match($releaseWorkflow, '(?ms)^          \$version =.*?(?=^      - name: Audit source)').Value
+    if (!$versionStep) { throw 'Cannot locate protected version step for wrapper regression.' }
+    $versionStep = $versionStep -replace '(?m)^          ', ''
+    foreach ($case in @(
+        @{ name = 'absent-tag'; tagExit = 1; ghExit = 0; expected = 0 },
+        @{ name = 'existing-tag'; tagExit = 0; ghExit = 0; expected = 1 },
+        @{ name = 'tag-error'; tagExit = 128; ghExit = 0; expected = 1 },
+        @{ name = 'github-error'; tagExit = 1; ghExit = 1; expected = 1 }
+    )) {
+        $preamble = @'
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+[xml] $project = Get-Content .\src\PromptSaver.Desktop\PromptSaver.Desktop.csproj
+$env:REQUESTED_VERSION = [string]$project.Project.PropertyGroup.VersionPrefix
+$env:GITHUB_SHA = 'fixture-main'
+function gh { $global:LASTEXITCODE = $fixtureGhExit; if (!$fixtureGhExit) { 'v0.0.0' } }
+function git {
+    if ($args[0] -eq 'rev-parse') { $global:LASTEXITCODE = 0; 'fixture-main' }
+    else { $global:LASTEXITCODE = $fixtureTagExit }
+}
+'@
+        $child = "`$fixtureTagExit = $($case.tagExit)`n`$fixtureGhExit = $($case.ghExit)`n" +
+            "`$env:GITHUB_OUTPUT = '$testOutput\version-$($case.name).txt'`n" +
+            $preamble + "`n" + $versionStep +
+            "`nif (Test-Path variable:\LASTEXITCODE) { exit `$LASTEXITCODE }"
+        $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($child))
+        Push-Location $root
+        try {
+            & (Join-Path $PSHOME 'pwsh.exe') -NoLogo -NoProfile -NonInteractive -EncodedCommand $encoded *> "$testOutput\version-$($case.name).log"
+            if ($LASTEXITCODE -ne $case.expected) { throw "Protected version wrapper regression: $($case.name)" }
+        } finally { Pop-Location }
+    }
     $publishFixture = Join-Path $testOutput 'publish'
     New-Item $publishFixture -ItemType Directory -Force | Out-Null
     foreach ($name in @('PromptSaver.Desktop.exe', 'e_sqlite3.dll', 'LICENSE.txt')) {
