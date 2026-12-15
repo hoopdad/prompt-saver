@@ -231,6 +231,10 @@ architectures without accepting new terms; see `docs/windows-packaging.md`.
   no files removed. Preserve WiX 4.0.6 licensing and strict package contracts.
   Hosted run evidence and external publication blockers belong in the runbook,
   not assumed from workflow definitions.
+  Servicing updates considered: SDK 10.0.405, Microsoft dependency pins
+  10.0.16 and regenerated lock files (including SQLitePCLRaw 2.1.14).
+  Installer ICE fixes preserve per-machine installation and optional desktop
+  shortcuts; native SQLite uses application companion-file versioning.
 - Based on commit `bba3e43` plus 1.0.0 release preparation. Added
   `CHANGELOG.md`; no source paths added or deleted. Release changes include version defaults, package-version
   validation, application/MSI version and bundled-runtime checks, selected
