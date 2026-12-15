@@ -61,6 +61,7 @@ jobs:
           if ($LASTEXITCODE -eq 0) { throw 'Version tag already exists; choose a fresh version.' }
           if ($LASTEXITCODE -ne 1) { throw 'Cannot check version tag.' }
           "value=$version" | Add-Content $env:GITHUB_OUTPUT
+          exit 0
       - name: Audit source dependencies and build tools
         shell: pwsh
         run: .\scripts\Test-SourceSecurity.ps1
