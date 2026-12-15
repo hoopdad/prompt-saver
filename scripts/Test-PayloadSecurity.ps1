@@ -72,7 +72,7 @@ $bom.components += @{
     type = 'library'; name = 'sqlite'; version = $sqliteVersion
     'bom-ref' = "sqlite-native-$RuntimeIdentifier"
     cpe = "cpe:2.3:a:sqlite:sqlite:${sqliteVersion}:*:*:*:*:*:*:*"
-    purl = "pkg:generic/sqlite@${sqliteVersion}"
+    purl = "pkg:generic/sqlite@${sqliteVersion}?arch=$expectedArchitecture"
     hashes = @(@{ alg = 'SHA-256'; content = (Get-FileHash "$publish\e_sqlite3.dll").Hash.ToLowerInvariant() })
 }
 $files = @(Get-ChildItem $publish -File -Recurse | Sort-Object FullName | ForEach-Object {
@@ -83,14 +83,17 @@ $files = @(Get-ChildItem $publish -File -Recurse | Sort-Object FullName | ForEac
     }
 })
 $bom | ConvertTo-Json -Depth 100 | Set-Content "$output\sbom.cdx.json"
-@{
+$sqlitePackages = @($deps.libraries.Keys | Where-Object { $_ -match '^SQLitePCLRaw\.lib\.e_sqlite3/' })
+if ($sqlitePackages.Count -ne 1) { throw 'Native SQLite package identity is missing or ambiguous.' }
+$inventory = @{
     checkedUtc = [datetime]::UtcNow.ToString('o'); runtimeIdentifier = $RuntimeIdentifier
     processArchitecture = [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString()
     osArchitecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
-    runtimePacks = $runtimePacks; latestRuntime = $latestRuntime; sqliteVersion = $sqliteVersion
+    runtimePacks = $runtimePacks; latestRuntime = $latestRuntime; sqliteVersion = $sqliteVersion; sqlitePackage = $sqlitePackages[0]
     tools = $versions; files = $files
     limitations = 'Known-advisory matching is not exhaustive. Interactive lifecycle, accessibility and performance qualification remain manual.'
-} | ConvertTo-Json -Depth 30 | Set-Content "$output\inventory.json"
+}
+$inventory | ConvertTo-Json -Depth 30 | Set-Content "$output\inventory.json"
 $env:GRYPE_DB_VALIDATE_AGE = 'true'
 $env:GRYPE_DB_MAX_ALLOWED_BUILT_AGE = '120h'
 $env:GRYPE_CHECK_FOR_APP_UPDATE = 'false'
@@ -99,5 +102,21 @@ if ($LASTEXITCODE -ne 0) { throw 'Grype advisory database update failed.' }
 & $grype db status -o json *> "$output\grype-db-status.json"
 if ($LASTEXITCODE -ne 0) { throw 'Grype advisory database health check failed.' }
 & $grype "sbom:$output\sbom.cdx.json" --fail-on high -o json --file "$output\grype.json" *> "$output\grype.log"
-if ($LASTEXITCODE -ne 0) { $failures.Add("Grype failed or found high/critical advisories (exit $LASTEXITCODE).") }
+$rawExit = $LASTEXITCODE
+if ($rawExit -notin @(0, 2)) { throw "Raw Grype execution failed (exit $rawExit)." }
+$vex = & "$PSScriptRoot\New-SqliteVex.ps1" -Inventory $inventory -OutputDirectory $output
+$gateArguments = @()
+if ($vex.Eligible) { $gateArguments = @('--vex', $vex.VexPath) }
+& $grype "sbom:$output\sbom.cdx.json" @gateArguments --fail-on high -o json --file "$output\grype-gate.json" *> "$output\grype-gate.log"
+if ($LASTEXITCODE -ne 0) { $failures.Add("Grype gate failed or found applicable high/critical advisories (exit $LASTEXITCODE).") }
+$gate = Get-Content "$output\grype-gate.json" -Raw | ConvertFrom-Json
+foreach ($filtered in @($gate.ignoredMatches)) {
+    if ($filtered -and ($filtered.vulnerability.id -ne 'CVE-2026-119586' -or
+        $filtered.artifact.purl -ne "pkg:generic/sqlite@3.54.0?arch=$expectedArchitecture")) {
+        throw 'Unexpected filtered advisory/component; applicability handling requires review.'
+    }
+}
+if ($vex.Eligible) {
+    & "$PSScriptRoot\Test-SecurityScripts.ps1" -GrypePath $grype -SbomPath "$output\sbom.cdx.json" -VexPath $vex.VexPath -GateTestOutputDirectory "$output\vex-regression"
+}
 if ($failures.Count) { throw ($failures -join "`n") }

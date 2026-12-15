@@ -77,7 +77,7 @@
   support policy and component inventory:
   `.github/workflows/security.yml`, `.github/dependabot.yml`, `SECURITY.md`,
   `docs/release-security.md`,
-  `scripts/{Get-SupportedRuntime,Get-ReleaseSignatureEvidence,Test-SourceSecurity,Test-PayloadSecurity,Test-InstallerPayload,Test-LatestRelease,Test-SecurityScripts,Sync-SecurityIssue}.ps1`
+  `scripts/{Get-SupportedRuntime,Get-ReleaseSignatureEvidence,New-SqliteVex,Test-SourceSecurity,Test-PayloadSecurity,Test-InstallerPayload,Test-LatestRelease,Test-SecurityScripts,Sync-SecurityIssue}.ps1`
 - Windows packaging behavior and operations: `docs/windows-packaging.md`
 - End-user installation, architecture selection, unsigned-release warnings,
   checksum verification, and data retention: `README.md`
@@ -192,9 +192,12 @@ user data root.
   `scripts/Sign-WindowsArtifacts.ps1`,
   `tests/PromptSaver.Package.Tests`, `docs/windows-packaging.md`
 - Prepare a release: set `src/PromptSaver.Desktop/PromptSaver.Desktop.csproj`
-  `VersionPrefix`, synchronize the installer/workflow version defaults, run
+  `VersionPrefix` in reviewed main, run
   `scripts/Invoke-LocalCi.ps1 -IncludePackages -RuntimeIdentifier all`, and
-  publish only the selected version's MSIs/SPDX manifests plus `SHA256SUMS.txt`.
+  follow `docs/release-security.md` for owner-approved publication of exactly
+  the version's MSIs, SPDX/CycloneDX manifests, component inventories,
+  release record and checksums with final-byte provenance. Unsigned is an
+  explicit labeled mode; requested signing never downgrades.
 
 ## Conventions and tests
 
@@ -227,7 +230,7 @@ architectures without accepting new terms; see `docs/windows-packaging.md`.
 ## Freshness
 
 - Release security maintenance based on `9da4f48`: added candidate/security
-  workflows, Dependabot, SECURITY/runbook and the eight security scripts above;
+  workflows, Dependabot, SECURITY/runbook and the nine security scripts above;
   no files removed. Preserve WiX 4.0.6 licensing and strict package contracts.
   Hosted run evidence and external publication blockers belong in the runbook,
   not assumed from workflow definitions.

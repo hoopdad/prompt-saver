@@ -1,3 +1,10 @@
+[CmdletBinding()]
+param(
+    [string] $GrypePath,
+    [string] $SbomPath,
+    [string] $VexPath,
+    [string] $GateTestOutputDirectory
+)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 foreach ($file in Get-ChildItem $PSScriptRoot -Filter *.ps1 -File) {
@@ -106,7 +113,54 @@ try {
             if (!$Case.pass -and !$rejected) { throw 'Unsafe signing mode downgrade or invalid signature accepted.' }
         } $case "$PSScriptRoot\Get-ReleaseSignatureEvidence.ps1"
     }
+    $sourceFixture = Join-Path $testOutput 'src'
+    $storageFixture = Join-Path $sourceFixture 'PromptSaver.Infrastructure\Storage'
+    New-Item $storageFixture -ItemType Directory -Force | Out-Null
+    Copy-Item "$root\src\PromptSaver.Infrastructure\Storage\SqliteDatabase.cs" $storageFixture
+    foreach ($case in @('x64', 'arm64', 'version', 'hash', 'package', 'shell', 'unknown-exe', 'source')) {
+        $rid = if ($case -eq 'arm64') { 'win-arm64' } else { 'win-x64' }
+        $hash = if ($case -eq 'arm64') { 'e3d17b136b58e9e3f768f97ddb406cff3595632126371ad97546be368603bff6' } else { 'b082e8a72ad4ce908234eac970b09b7d328d16157cec34a3ebccfd9dfe2221c6' }
+        $inventory = @{
+            runtimeIdentifier = $rid; sqliteVersion = '3.54.0'; sqlitePackage = 'SQLitePCLRaw.lib.e_sqlite3/2.1.14'
+            files = @(@{ path = 'e_sqlite3.dll'; sha256 = $hash }, @{ path = 'createdump.exe' }, @{ path = 'PromptSaver.Desktop.exe' })
+        }
+        switch ($case) {
+            'version' { $inventory.sqliteVersion = '3.53.3' }
+            'hash' { $inventory.files[0].sha256 = '0' * 64 }
+            'package' { $inventory.sqlitePackage = 'SQLitePCLRaw.lib.e_sqlite3/2.1.12' }
+            'shell' { $inventory.files += @{ path = 'sqlite3.exe' } }
+            'unknown-exe' { $inventory.files += @{ path = 'unknown.exe' } }
+            'source' { Set-Content "$sourceFixture\NewCli.cs" 'Process.Start("sqlite3.exe");' }
+        }
+        $result = & "$PSScriptRoot\New-SqliteVex.ps1" -Inventory $inventory -SourceDirectory $sourceFixture -OutputDirectory "$testOutput\vex"
+        if ($result.Eligible -ne ($case -in @('x64', 'arm64'))) { throw "VEX scope regression: $case" }
+        if ($result.Eligible) {
+            $vex = Get-Content $result.VexPath -Raw | ConvertFrom-Json
+            if ($vex.statements.Count -ne 1 -or $vex.statements[0].vulnerability.name -ne 'CVE-2026-119586' -or
+                $vex.statements[0].products[0].'@id' -ne "pkg:generic/sqlite@3.54.0?arch=$($rid.Substring(4))") {
+                throw 'VEX must identify only the reviewed CVE and exact architecture/version.'
+            }
+        } elseif (Test-Path -LiteralPath $result.VexPath) { throw 'Out-of-scope VEX must not survive a changed payload.' }
+    }
+    if ($GrypePath -or $SbomPath -or $VexPath) {
+        if (!$GrypePath -or !$SbomPath -or !$VexPath -or !$GateTestOutputDirectory) { throw 'Native VEX gate tests require all tool/evidence paths.' }
+        New-Item $GateTestOutputDirectory -ItemType Directory -Force | Out-Null
+        $negative = Get-Content $SbomPath -Raw | ConvertFrom-Json -AsHashtable
+        $negative.components += @{
+            type = 'framework'; name = 'Microsoft.NETCore.App.Runtime.win-x64'; version = '10.0.12'
+            purl = 'pkg:nuget/Microsoft.NETCore.App.Runtime.win-x64@10.0.12'
+            'bom-ref' = 'synthetic-negative-control-not-shipped'
+        }
+        $negative | ConvertTo-Json -Depth 100 | Set-Content "$GateTestOutputDirectory\synthetic-negative-control.cdx.json"
+        & $GrypePath "sbom:$GateTestOutputDirectory\synthetic-negative-control.cdx.json" --vex $VexPath --fail-on high -o json --file "$GateTestOutputDirectory\synthetic-negative-gate.json" *> "$GateTestOutputDirectory\synthetic-negative-gate.log"
+        if ($LASTEXITCODE -ne 2) { throw 'VEX must not allow a different known high/critical advisory.' }
+        $negativeGate = Get-Content "$GateTestOutputDirectory\synthetic-negative-gate.json" -Raw | ConvertFrom-Json
+        if ('GHSA-xgmw-vgg5-rr4v' -notin $negativeGate.matches.vulnerability.id -or
+            @($negativeGate.ignoredMatches | Where-Object { $_.vulnerability.id -ne 'CVE-2026-119586' }).Count) {
+            throw 'Unexpected cross-advisory VEX filtering.'
+        }
+    }
 } finally {
     if (Test-Path -LiteralPath $testOutput) { Remove-Item -LiteralPath $testOutput -Recurse -Force }
 }
-Write-Host 'PowerShell syntax, runtime support, issue deduplication, MSI harvesting and signing policy cases passed.'
+Write-Host 'PowerShell syntax, runtime support, issue deduplication, MSI harvesting, signing and exact VEX scope cases passed.'

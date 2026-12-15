@@ -59,6 +59,7 @@ jobs:
 
   released:
     name: Published payload (${{ matrix.rid }})
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:

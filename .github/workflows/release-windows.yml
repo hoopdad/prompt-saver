@@ -142,7 +142,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: release-inputs
           path: artifacts
@@ -159,6 +159,11 @@ jobs:
           Copy-Item ".\artifacts\manifests\PromptSaver-$env:VERSION-$env:RID.spdx.json" .\final-assets
           Copy-Item .\artifacts\security\final\scan\sbom.cdx.json ".\final-assets\PromptSaver-$env:VERSION-$env:RID.cdx.json"
           Copy-Item .\artifacts\security\final\scan\inventory.json ".\final-assets\PromptSaver-$env:VERSION-$env:RID.inventory.json"
+          Copy-Item .\artifacts\security\final\scan\sqlite-applicability.json ".\final-assets\PromptSaver-$env:VERSION-$env:RID.applicability.json"
+          $applicability = Get-Content .\artifacts\security\final\scan\sqlite-applicability.json -Raw | ConvertFrom-Json
+          if ($applicability.eligible) {
+            Copy-Item .\artifacts\security\final\scan\sqlite-cli.openvex.json ".\final-assets\PromptSaver-$env:VERSION-$env:RID.vex.json"
+          }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: final-assets-${{ matrix.rid }}
@@ -194,7 +199,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: final-assets-*
           merge-multiple: true
@@ -203,7 +208,9 @@ jobs:
         shell: pwsh
         run: |
           $expected = foreach ($rid in @('win-x64', 'win-arm64')) {
-            foreach ($extension in @('msi', 'spdx.json', 'cdx.json', 'inventory.json')) { "PromptSaver-$env:VERSION-$rid.$extension" }
+            foreach ($extension in @('msi', 'spdx.json', 'cdx.json', 'inventory.json', 'applicability.json')) { "PromptSaver-$env:VERSION-$rid.$extension" }
+            $applicability = Get-Content ".\final-assets\PromptSaver-$env:VERSION-$rid.applicability.json" -Raw | ConvertFrom-Json
+            if ($applicability.eligible) { "PromptSaver-$env:VERSION-$rid.vex.json" }
           }
           $files = @(Get-ChildItem .\final-assets -File | Sort-Object Name)
           if (Compare-Object @($expected | Sort-Object) @($files.Name | Sort-Object)) { throw 'Final asset whitelist mismatch.' }
@@ -220,6 +227,21 @@ jobs:
       - name: Create complete draft then publish once
         shell: pwsh
         run: |
+          function Assert-PublicationCustody {
+            param([switch] $DraftCreated)
+            $main = gh api "repos/$env:GH_REPO/commits/main" --jq .sha
+            if ($LASTEXITCODE -ne 0 -or $main -ne $env:GITHUB_SHA) { throw 'Reviewed main changed; rebuild and reapprove exact current source.' }
+            $publishedTags = gh api "repos/$env:GH_REPO/releases" --paginate --jq '.[]|select(.draft==false and .prerelease==false)|.tag_name'
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot check monotonic release versions.' }
+            foreach ($tag in $publishedTags) {
+              if ($tag -match '^v(\d+\.\d+\.\d+)$' -and [version]$Matches[1] -ge [version]$env:VERSION) { throw 'Version must be newer than every published stable release.' }
+            }
+            $refs = gh api "repos/$env:GH_REPO/git/matching-refs/tags/v$env:VERSION" | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot check exact version tag custody.' }
+            $tagRef = @($refs | Where-Object ref -eq "refs/tags/v$env:VERSION")
+            if ($tagRef.Count -and (!$DraftCreated -or $tagRef.Count -ne 1 -or $tagRef[0].object.type -ne 'commit' -or $tagRef[0].object.sha -ne $env:GITHUB_SHA)) { throw 'Version tag already exists or does not bind to the exact reviewed source.' }
+          }
+          Assert-PublicationCustody
           $assets = @(Get-ChildItem .\final-assets -File | ForEach-Object FullName)
           $mode = if ($env:SIGN_REQUESTED -eq 'true') { 'SIGNED' } else { 'UNSIGNED' }
           $notes = if ($env:SIGN_REQUESTED -eq 'true') {
@@ -235,6 +257,8 @@ jobs:
             $remote = @($release.assets | Where-Object name -eq $file.Name)
             if ($remote.Count -ne 1 -or $remote[0].digest -ne "sha256:$((Get-FileHash $file.FullName).Hash.ToLowerInvariant())") { throw "Draft digest mismatch: $($file.Name)" }
           }
+          Assert-PublicationCustody -DraftCreated
+          if ($release.target_commitish -ne $env:GITHUB_SHA) { throw 'Draft target no longer binds to exact reviewed source.' }
           gh release edit "v$env:VERSION" --draft=false
           if ($LASTEXITCODE -ne 0) { throw 'Publication uncertain; inspect release, do not retry automatically.' }
           $published = gh api "repos/$env:GH_REPO/releases/tags/v$env:VERSION" | ConvertFrom-Json

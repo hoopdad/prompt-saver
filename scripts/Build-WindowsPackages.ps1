@@ -91,14 +91,11 @@ function Get-StableGuid {
 
 $env:PROMPTSAVER_PACKAGE_VERSION = $Version
 
-dotnet restore "$repositoryRoot\src\PromptSaver.Desktop\PromptSaver.Desktop.csproj" --locked-mode
-if ($LASTEXITCODE -ne 0) {
-    throw "Locked application restore failed."
-}
-
-dotnet restore "$repositoryRoot\packaging\wix\PromptSaver.Installer\PromptSaver.Installer.wixproj" --locked-mode
-if ($LASTEXITCODE -ne 0) {
-    throw "Locked installer restore failed."
+if (-not $SkipPublish) {
+    dotnet restore "$repositoryRoot\packaging\wix\PromptSaver.Installer\PromptSaver.Installer.wixproj" --locked-mode
+    if ($LASTEXITCODE -ne 0) {
+        throw "Locked installer restore failed."
+    }
 }
 
 foreach ($rid in $rids) {

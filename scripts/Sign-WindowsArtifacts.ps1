@@ -22,7 +22,10 @@ if (!$signTool) {
 }
 $files = @(
     Get-ChildItem -LiteralPath $Path -File -Recurse |
-        Where-Object Extension -In @(".exe", ".dll", ".msi") |
+        Where-Object {
+            $_.Extension -eq '.msi' -or
+            ($_.Name -like 'PromptSaver.*' -and $_.Extension -in @('.exe', '.dll'))
+        } |
         Sort-Object FullName
 )
 if (!$files.Count) { throw "No signable artifacts found under $Path." }

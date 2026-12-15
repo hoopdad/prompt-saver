@@ -4,7 +4,8 @@
 
 PRs and main run `CI / build-and-test`, `Windows candidate / Native candidate
 (win-x64)` and `(win-arm64)`, plus `Security maintenance / Source dependency
-audit`, `CSharp CodeQL` and both `Published payload` jobs. Administrators own
+audit` and `CSharp CodeQL`. Both `Published payload` jobs run daily or on manual
+security dispatch, not on every PR/main push. Administrators own
 required-check rules, immutable releases and the protected `release-signing`
 environment; workflows do not change repository settings.
 
@@ -72,17 +73,22 @@ result. Never add ignore lists simply to turn a failed check green.
 3. Dispatch `Protected Windows Release` on current main with that exact fresh
    three-part version. No tag push publishes automatically. Existing tags or
    releases are rejected; there is no asset clobber.
-4. After native candidates pass, signed mode signs/timestamps/verifies PE
+4. After native candidates pass, signed mode signs/timestamps/verifies owned
+   PromptSaver PE binaries only (preserving upstream third-party DLL bytes),
    inputs, repackages, then signs/timestamps/verifies MSI bytes. Unsigned mode
    skips only those signing commands. Both modes run credential-free strict
    package tests and native final-audit scans. Final MSI and application EXE
    signature states must match the requested mode and are recorded per RID.
 5. Publication whitelists exactly both MSIs, both file SPDX inventories, both
-   component CycloneDX SBOMs and both payload inventories. A source/run/artifact
+   component CycloneDX SBOMs, both payload/applicability inventories, and the
+   exact scoped VEX documents only when applicable. A source/run/artifact
    release record (including actual signing states) and checksums bind the final bytes. Provenance attests final
    assets/SBOMs/checksums. All assets are uploaded into one draft, remote digests
    checked, then the draft is published once. Immutability must be confirmed.
-   Uncertain mutations or incomplete drafts require inspection, never blind retry.
+   Source must still equal current reviewed main and the version must be newer
+   than every published stable release immediately before draft creation and
+   again before finalization. Uncertain mutations or incomplete drafts require
+   inspection, never blind retry.
 
 ## Qualification boundaries
 
@@ -93,3 +99,72 @@ UIAutomation/performance projects contain skipped placeholders. Administrative
 MSI extraction is not interactive installation, repair, upgrade, uninstall,
 accessibility or dedicated-hardware performance qualification. Record these
 manual boundaries honestly in release notes.
+
+## Verified implementation evidence (2026-12-15)
+
+- [Initial hosted security run](https://github.com/hoopdad/prompt-saver/actions/runs/49638442141)
+  extracted the actual 1.0.0 MSI on native X64/X64 and Arm64/Arm64 OS/processes.
+  Both payloads contained NETCore and WindowsDesktop `10.0.12`, SQLite `3.53.3`,
+  and 39 distinct raw Grype advisories (28 high/critical). The healthy Grype
+  database was built `2026-12-15T06:25:18Z`. This is a genuine published-runtime
+  servicing failure, not a workflow execution failure.
+- [Corrected source/CodeQL run](https://github.com/hoopdad/prompt-saver/actions/runs/49639760996)
+  passed both jobs. NuGet's complete base contained 676 package keys; its
+  incremental update was legitimately empty. Hosted NuGet, Microsoft runtime
+  support metadata and Grype advisory downloads were reachable. WiX 4.0.6's
+  physical tool inventory was audited separately.
+- [Native package proof](https://github.com/hoopdad/prompt-saver/actions/runs/49641944843)
+  built both RIDs on each native runner with ICE validation enabled and passed
+  the existing metadata, PE, ReadyToRun and administrative-extraction tests.
+  The remaining job failure was the payload advisory gate, not build/tests.
+- [Manual feature-branch servicing candidate](https://github.com/hoopdad/prompt-saver/actions/runs/49643059156)
+  requires no signing secrets and publishes no public binaries. Its x64
+  payload contains both runtime packs `10.0.16` and SQLite `3.54.0` from
+  SQLitePCLRaw `2.1.14`; the raw scan has one remaining high match described
+  below. Local servicing validation passed 123 fast tests without skips.
+
+### CVE-2026-119586 applicability
+
+The [CNA record](https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/2026/119xxx/CVE-2026-119586.json)
+describes the **SQLite CLI** `.recover` output being piped back into `sqlite3`,
+where injected `.shell`/`.system` dot-commands are interpreted. It lists CLI
+versions through 3.54.1; upgrading to 3.54.0 does **not** fix that CLI flaw.
+[SQLite's documentation](https://sqlite.org/cli.html#sqlite_command_line_program_versus_the_sqlite_library)
+explicitly distinguishes its CLI from the database engine library.
+
+The verified 1.0.0 inventory contains `e_sqlite3.dll`, not the SQLite CLI.
+Its only EXEs are `PromptSaver.Desktop.exe` and the .NET `createdump.exe`.
+Source tag `v1.0.0` is commit `9da4f485c5e677fee65ed9fd3d93d05c11dbbb6d`;
+`SqliteConnectionFactory` uses in-process `Microsoft.Data.Sqlite` commands.
+The source contains no process-launch, `sqlite3` CLI or `.recover` path.
+The serviced candidate has the same library-only integration.
+
+Consequently this broad SQLite CPE match is not evidence that the CLI
+vulnerable component/execution path ships in Prompt Saver. This narrow
+non-applicability finding does not apply to other SQLite advisories, changed
+payloads, or future CLI integration. Raw `grype.json` findings are retained
+unchanged. `New-SqliteVex.ps1` issues an OpenVEX `not_affected` statement only
+for this CVE and SQLite **3.54.0 / SQLitePCLRaw.lib.e_sqlite3 2.1.14**, with a
+RID-specific PURL and verified native SHA-256:
+
+| RID | Upstream native SHA-256 |
+| --- | --- |
+| win-x64 | `b082e8a72ad4ce908234eac970b09b7d328d16157cec34a3ebccfd9dfe2221c6` |
+| win-arm64 | `e3d17b136b58e9e3f768f97ddb406cff3595632126371ad97546be368603bff6` |
+
+These match both actual extracted hosted candidate bytes and the restored
+upstream package's architecture assets. Locked NuGet content identity is
+recorded alongside them. Assumptions also require exactly the two known EXEs,
+the reviewed in-process integration fingerprint (line endings normalized), and
+no process/CLI path in production source. Source, component or packaging
+changes require applicability re-evaluation rather than carrying a wildcard
+exception forward. Authenticode signing preserves third-party DLL bytes.
+
+Native Grype consumes this OpenVEX in a separate `grype-gate.json`, retaining
+the not-affected finding and rationale under `ignoredMatches`. No broad ignore
+or acceptance of a vulnerable shipped component is configured. Focused fixtures
+reject changed versions/hashes/packages, shipped CLI or unknown EXEs, and changed
+integration paths. An actual Grype negative control adds a synthetic vulnerable
+runtime and must still fail with its critical advisory; these clearly labeled
+test fixtures are not part of the shipped inventory. Published 1.0.0's 3.53.3
+is outside this exact VEX scope and its genuine findings remain blocking.
