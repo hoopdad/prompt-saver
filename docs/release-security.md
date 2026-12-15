@@ -118,7 +118,7 @@ manual boundaries honestly in release notes.
   the existing metadata, PE, ReadyToRun and administrative-extraction tests.
   The remaining job failure was the payload advisory gate, not build/tests.
 - [Manual feature-branch servicing candidate](https://github.com/hoopdad/prompt-saver/actions/runs/49643059156)
-  requires no signing secrets and publishes no public binaries. Its x64
+  requires no signing secrets and publishes no public binaries. Its
   x64 and ARM64 payloads contain both runtime packs `10.0.16` and SQLite `3.54.0` from
   SQLitePCLRaw `2.1.14`; the raw scan has one remaining high match described
   below. Both architectures built and passed package contracts; this historical
