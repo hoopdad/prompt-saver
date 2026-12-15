@@ -131,9 +131,14 @@ Include both Windows packages and package validation when needed:
 .\scripts\Invoke-LocalCi.ps1 -IncludePackages -RuntimeIdentifier all
 ```
 
-The routine GitHub Actions CI workflow is manual-only. The protected release
-workflow remains available for signed release artifacts once signing secrets
-are configured; 1.0.0 is built and published locally without signing.
+GitHub Actions runs CI, native x64/ARM64 package candidates, CodeQL, and
+dependency/published-payload audits on PRs and main. Daily maintenance checks
+the supported published release as well as current source. Candidates do not
+require signing credentials or publish public installers. Public publication
+is restricted to reviewed main and owner approval, defaults to clearly labeled
+unsigned assets, and optionally uses real signing credentials; 1.0.0
+remains an unsigned legacy release. See [SECURITY.md](SECURITY.md) and the
+[release maintenance runbook](docs/release-security.md).
 
 Publish native self-contained builds:
 

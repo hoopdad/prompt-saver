@@ -1,0 +1,180 @@
+# Release security maintenance
+
+## Design and checks
+
+PRs and main run `CI / build-and-test`, `Windows candidate / Native candidate
+(win-x64)` and `(win-arm64)`, plus `Security maintenance / Source dependency
+audit` and `CSharp CodeQL`. Both `Published payload` jobs run daily or on manual
+security dispatch, not on every PR/main push. Administrators own
+required-check rules, immutable releases and the protected `release-signing`
+environment; workflows do not change repository settings.
+
+Candidates run on `windows-latest` x64 and `windows-11-arm` ARM64, using the
+existing Microsoft Testing Platform, locked restore, format/build/tests and
+strict MSI tests. Each native runner builds both RIDs to preserve cross-package
+contracts, extracts its native MSI administratively, compares every payload
+byte with publish output, and scans that extracted payload. These are private
+Actions artifacts, not public releases. Both scheduled and manually dispatched
+security maintenance also inspect the latest supported published release.
+
+Source checks probe the effective configured NuGet service's advisory index and
+all pages, requiring a nonempty complete dataset (empty delta pages are valid).
+HTTP retrieval metadata is retained without inventing a freshness SLA for
+unchanged advisory data. Direct and transitive NuGet vulnerability and update
+reports are retained for all projects. WiX SDK is currently pinned to `4.0.6`;
+the audit derives its actual project pin. Physical runtime assets in its `.deps.json` files are
+audited separately from framework metadata and PackageReferences. New WiX
+licensing terms must never be accepted automatically.
+
+Hosted ICE validation exposed legacy authoring defects hidden by local
+non-elevated validation. Non-advertised shortcut components now use HKCU
+keypaths as ICE requires; product registration and binary installation remain
+per-machine and the desktop shortcut remains optional. Cross-architecture
+detection has no artificial upper version bound. The language-neutral SQLite
+DLL is a companion of the application executable for MSI versioning; its
+third-party resources are not modified or assigned a fabricated language.
+ICE checks stay enabled.
+
+The actual bundled NETCore and WindowsDesktop runtime pack identities come from
+the payload's `.deps.json`, not the SDK version. Builds resolve .NET 10's latest
+supported runtime from Microsoft's releases metadata and explicitly pass
+`RuntimeFrameworkVersion`; scanning verifies both actual pack versions.
+SQLite's native version is read through `sqlite3_libversion` on its matching
+architecture. Syft generates a CycloneDX component SBOM, augmented with those
+runtime identities and native SQLite CPE/version/hash. Grype scans that SBOM
+using an explicitly updated healthy database, with its documented 120-hour
+maximum built-age policy. Scanner binaries are version/SHA-256 pinned; update
+discovery records current upstream scanner and WiX releases. Known high/critical
+advisories block; lower severities remain visible for triage.
+
+Legacy SPDX file inventories are preserved for integrity; they are not treated
+as component vulnerability inventories. The daily scan downloads the actual
+published MSI, verifies GitHub SHA-256 digest and release checksums, extracts
+without installation, then inventories/scans its payload even for unsigned
+1.0.0. It does not rebuild an old tag and claim that is the published artifact.
+
+All failing jobs retain available diagnostics for 14-30 days. Scheduled checks
+on main maintain one bot-authored issue by editing/reopening it, not posting
+daily duplicate issues. To investigate, use Actions job logs and the
+`source-security-evidence`, `released-security-evidence-*`, and
+`candidate-evidence-*` artifacts. A nonzero scanner/feed exit is not a clean
+result. Never add ignore lists simply to turn a failed check green.
+
+## Public release procedure
+
+1. Update `VersionPrefix`, package/library locks and related release notes in a
+   reviewed PR. Merge through main's required checks.
+2. Both release modes use the owner-approved, main-only `release-signing`
+   environment. Unsigned publication is explicitly allowed and is the manual
+   default; the title and notes must warn that publisher identity is unverified.
+   To request signing, administrators must provision a real code-signing
+   certificate/password. Missing/invalid signing material fails closed when
+   requested; it never silently downgrades to unsigned.
+3. Dispatch `Protected Windows Release` on current main with that exact fresh
+   three-part version. No tag push publishes automatically. Existing tags or
+   releases are rejected; there is no asset clobber.
+4. After native candidates pass, signed mode signs/timestamps/verifies owned
+   PromptSaver PE binaries only (preserving upstream third-party DLL bytes),
+   inputs, repackages, then signs/timestamps/verifies MSI bytes. Unsigned mode
+   skips only those signing commands. Both modes run credential-free strict
+   package tests and native final-audit scans. Final MSI and application EXE
+   signature states must match the requested mode and are recorded per RID.
+5. Publication whitelists exactly both MSIs, both file SPDX inventories, both
+   component CycloneDX SBOMs, both payload/applicability inventories, and the
+   exact scoped VEX documents only when applicable. A source/run/artifact
+   release record (including actual signing states) and checksums bind the final bytes. Provenance attests final
+   assets/SBOMs/checksums. All assets are uploaded into one draft, remote digests
+   checked, then the draft is published once. Immutability must be confirmed.
+   Source must still equal current reviewed main and the version must be newer
+   than every published stable release immediately before draft creation and
+   again before finalization. Uncertain mutations or incomplete drafts require
+   inspection, never blind retry.
+
+## Qualification boundaries
+
+No signing certificate is fabricated and no new public release is created
+during maintenance implementation. Native candidates and scanner execution must
+be verified by actual hosted run results, not runner documentation.
+UIAutomation/performance projects contain skipped placeholders. Administrative
+MSI extraction is not interactive installation, repair, upgrade, uninstall,
+accessibility or dedicated-hardware performance qualification. Record these
+manual boundaries honestly in release notes.
+
+## Verified implementation evidence (2026-12-15)
+
+- [Initial hosted security run](https://github.com/hoopdad/prompt-saver/actions/runs/49638442141)
+  extracted the actual 1.0.0 MSI on native X64/X64 and Arm64/Arm64 OS/processes.
+  Both payloads contained NETCore and WindowsDesktop `10.0.12`, SQLite `3.53.3`,
+  and 39 distinct raw Grype advisories (28 high/critical). The healthy Grype
+  database was built `2026-12-15T06:25:18Z`. This is a genuine published-runtime
+  servicing failure, not a workflow execution failure.
+- [Corrected source/CodeQL run](https://github.com/hoopdad/prompt-saver/actions/runs/49639760996)
+  passed both jobs. NuGet's complete base contained 676 package keys; its
+  incremental update was legitimately empty. Hosted NuGet, Microsoft runtime
+  support metadata and Grype advisory downloads were reachable. WiX 4.0.6's
+  physical tool inventory was audited separately.
+- [Native package proof](https://github.com/hoopdad/prompt-saver/actions/runs/49641944843)
+  built both RIDs on each native runner with ICE validation enabled and passed
+  the existing metadata, PE, ReadyToRun and administrative-extraction tests.
+  The remaining job failure was the payload advisory gate, not build/tests.
+- [Manual feature-branch servicing candidate](https://github.com/hoopdad/prompt-saver/actions/runs/49643059156)
+  requires no signing secrets and publishes no public binaries. Its
+  x64 and ARM64 payloads contain both runtime packs `10.0.16` and SQLite `3.54.0` from
+  SQLitePCLRaw `2.1.14`; the raw scan has one remaining high match described
+  below. Both architectures built and passed package contracts; this historical
+  run predates the scoped VEX gate. Local servicing validation passed 123 fast
+  tests without skips.
+- Native ARM64 execution against that actual MSI subsequently verified Grype's
+  supported OpenVEX behavior: one unchanged raw CLI match, zero applicable
+  gate matches, one explicitly retained not-affected finding. A synthetic
+  vulnerable runtime negative control still failed with its critical advisory.
+  [Final scoped candidate execution](https://github.com/hoopdad/prompt-saver/actions/runs/49646847727)
+  and [published-release monitoring](https://github.com/hoopdad/prompt-saver/actions/runs/49646939986)
+  retain the corresponding hosted evidence. Consult their actual conclusions;
+  final PR verification links are recorded in the PR.
+
+### CVE-2026-119586 applicability
+
+The [CNA record](https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/2026/119xxx/CVE-2026-119586.json)
+describes the **SQLite CLI** `.recover` output being piped back into `sqlite3`,
+where injected `.shell`/`.system` dot-commands are interpreted. It lists CLI
+versions through 3.54.1; upgrading to 3.54.0 does **not** fix that CLI flaw.
+[SQLite's documentation](https://sqlite.org/cli.html#sqlite_command_line_program_versus_the_sqlite_library)
+explicitly distinguishes its CLI from the database engine library.
+
+The verified 1.0.0 inventory contains `e_sqlite3.dll`, not the SQLite CLI.
+Its only EXEs are `PromptSaver.Desktop.exe` and the .NET `createdump.exe`.
+Source tag `v1.0.0` is commit `9da4f485c5e677fee65ed9fd3d93d05c11dbbb6d`;
+`SqliteConnectionFactory` uses in-process `Microsoft.Data.Sqlite` commands.
+The source contains no process-launch, `sqlite3` CLI or `.recover` path.
+The serviced candidate has the same library-only integration.
+
+Consequently this broad SQLite CPE match is not evidence that the CLI
+vulnerable component/execution path ships in Prompt Saver. This narrow
+non-applicability finding does not apply to other SQLite advisories, changed
+payloads, or future CLI integration. Raw `grype.json` findings are retained
+unchanged. `New-SqliteVex.ps1` issues an OpenVEX `not_affected` statement only
+for this CVE and SQLite **3.54.0 / SQLitePCLRaw.lib.e_sqlite3 2.1.14**, with a
+RID-specific PURL and verified native SHA-256:
+
+| RID | Upstream native SHA-256 |
+| --- | --- |
+| win-x64 | `b082e8a72ad4ce908234eac970b09b7d328d16157cec34a3ebccfd9dfe2221c6` |
+| win-arm64 | `e3d17b136b58e9e3f768f97ddb406cff3595632126371ad97546be368603bff6` |
+
+These match both actual extracted hosted candidate bytes and the restored
+upstream package's architecture assets. Locked NuGet content identity is
+recorded alongside them. Assumptions also require exactly the two known EXEs,
+the reviewed in-process integration fingerprint (line endings normalized), and
+no process/CLI path in production source. Source, component or packaging
+changes require applicability re-evaluation rather than carrying a wildcard
+exception forward. Authenticode signing preserves third-party DLL bytes.
+
+Native Grype consumes this OpenVEX in a separate `grype-gate.json`, retaining
+the not-affected finding and rationale under `ignoredMatches`. No broad ignore
+or acceptance of a vulnerable shipped component is configured. Focused fixtures
+reject changed versions/hashes/packages, shipped CLI or unknown EXEs, and changed
+integration paths. An actual Grype negative control adds a synthetic vulnerable
+runtime and must still fail with its critical advisory; these clearly labeled
+test fixtures are not part of the shipped inventory. Published 1.0.0's 3.53.3
+is outside this exact VEX scope and its genuine findings remain blocking.

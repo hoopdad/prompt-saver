@@ -108,6 +108,9 @@ try {
         param([Parameter(Mandatory)][hashtable] $Node)
 
         foreach ($file in $Node.Files | Sort-Object Name) {
+            if ($file.Name -eq 'e_sqlite3.dll' -and @($Node.Files | Where-Object Name -eq 'PromptSaver.Desktop.exe').Count -eq 1) {
+                continue
+            }
             $relativePath = [System.IO.Path]::GetRelativePath($publishRoot, $file.FullName).Replace("\", "/")
             $componentId = Get-StableId -Prefix "CMP" -Value $relativePath
             $fileId = Get-StableId -Prefix "FIL" -Value $relativePath
@@ -121,6 +124,18 @@ try {
             $writer.WriteAttributeString("Name", $file.Name)
             $writer.WriteAttributeString("KeyPath", "yes")
             $writer.WriteEndElement()
+            if ($file.Name -eq 'PromptSaver.Desktop.exe') {
+                $sqlite = @($Node.Files | Where-Object Name -eq 'e_sqlite3.dll')
+                if ($sqlite.Count -eq 1) {
+                    $sqliteRelativePath = [IO.Path]::GetRelativePath($publishRoot, $sqlite[0].FullName).Replace('\', '/')
+                    $writer.WriteStartElement("File")
+                    $writer.WriteAttributeString("Id", (Get-StableId -Prefix "FIL" -Value $sqliteRelativePath))
+                    $writer.WriteAttributeString("Source", $sqlite[0].FullName)
+                    $writer.WriteAttributeString("Name", $sqlite[0].Name)
+                    $writer.WriteAttributeString("CompanionFile", $fileId)
+                    $writer.WriteEndElement()
+                }
+            }
             $writer.WriteEndElement()
             $componentIds.Add($componentId)
         }

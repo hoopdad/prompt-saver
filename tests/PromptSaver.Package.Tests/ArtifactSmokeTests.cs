@@ -83,6 +83,7 @@ public sealed class ArtifactSmokeTests
         Assert.Equal(0, database.CountContaining("File", "FileName", "prompts.db"));
         Assert.Equal(0, database.CountContaining("File", "FileName", "capture-draft.json"));
         Assert.True(database.RowCount("Shortcut") >= 2);
+        Assert.Equal(2, database.AllValues("Registry", "Root").Count(root => root == "1"));
         Assert.True(database.RowCount("Upgrade") >= 2);
         Assert.True(database.CountContaining("LaunchCondition", "Condition", "OTHERARCHITECTUREFOUND") >= 1);
         Assert.True(database.CountContaining("LaunchCondition", "Condition", "WIX_DOWNGRADE_DETECTED") >= 1);

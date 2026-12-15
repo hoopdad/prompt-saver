@@ -124,8 +124,11 @@ where policy permits.
 
 The workflow signs published PE files, rebuilds the MSIs from signed inputs,
 signs and verifies each MSI, regenerates checksums/SBOMs, runs package tests,
-and publishes tag assets. No certificate material is written to the
-repository.
+and prepares complete draft assets before one immutable publication.
+Dispatch on reviewed main only; tag pushes no longer publish.
+No certificate material is written to the repository. See
+[release security maintenance](release-security.md) for native candidate,
+component/runtime monitoring, final-byte provenance and publication gates.
 
 ## Release qualification
 
