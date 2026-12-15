@@ -229,6 +229,9 @@ architectures without accepting new terms; see `docs/windows-packaging.md`.
 
 ## Freshness
 
+- Security-serviced 1.0.1 release preparation based on `a9738de`: desktop
+  VersionPrefix and README/CHANGELOG updated; no paths, dependencies, source
+  integration or exact SQLite applicability assumptions changed.
 - Release security maintenance based on `9da4f48`: added candidate/security
   workflows, Dependabot, SECURITY/runbook and the nine security scripts above;
   no files removed. Preserve WiX 4.0.6 licensing and strict package contracts.

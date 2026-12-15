@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.0.1 - Security servicing
+
+Replacement for the vulnerable bundled components in 1.0.0. Publication must
+complete the protected release workflow; use only the completed
+[latest release](https://github.com/hoopdad/prompt-saver/releases/latest).
+
+- Updates Microsoft libraries and both bundled .NET runtime packs from
+  10.0.12 to 10.0.16, and native SQLite from 3.53.3 to 3.54.0 through
+  SQLitePCLRaw 2.1.14. No application behavior or data format changes.
+- Adds component SBOMs, native payload/advisory monitoring, checksums and
+  final-byte provenance. Applicable high/critical advisories block publication.
+- Preserves the raw SQLite CLI advisory CVE-2026-119586 with a narrowly scoped,
+  evidence-backed not-affected VEX determination: the reviewed engine library
+  ships without the vulnerable CLI. This is not a general SQLite exception;
+  see [the applicability evidence](docs/release-security.md#cve-2026-119586-applicability).
+- Corrects MSI authoring for enabled ICE validation, preserving per-machine
+  installation, architecture separation and user data.
+
+The planned public release is explicitly **UNSIGNED**, not a verified publisher
+identity. Checksums and provenance establish integrity/source, not trust in an
+Authenticode publisher. Follow organizational installation policy.
+
+Native x64/ARM64 candidates run fast tests, strict MSI/PE/ReadyToRun contracts,
+administrative extraction with exact payload comparison, component scans and
+a real critical-advisory negative control. The protected release repeats the
+final payload gates. Interactive installation, repair, upgrade, uninstall,
+UI/accessibility and dedicated-hardware performance remain manual qualification
+boundaries, not claimed automated coverage.
+
 ## 1.0.0 - 2026-10-10
 
 First public release of Prompt Saver, a local-first Windows prompt library.
