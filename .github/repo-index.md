@@ -77,7 +77,7 @@
   support policy and component inventory:
   `.github/workflows/security.yml`, `.github/dependabot.yml`, `SECURITY.md`,
   `docs/release-security.md`,
-  `scripts/{Get-SupportedRuntime,Get-ReleaseSignatureEvidence,New-SqliteVex,Test-SourceSecurity,Test-PayloadSecurity,Test-InstallerPayload,Test-LatestRelease,Test-SecurityScripts,Sync-SecurityIssue}.ps1`
+  `scripts/{Get-SupportedRuntime,Get-ReleaseSignatureEvidence,Get-ReleaseDraft,New-SqliteVex,Test-SourceSecurity,Test-PayloadSecurity,Test-InstallerPayload,Test-LatestRelease,Test-SecurityScripts,Sync-SecurityIssue}.ps1`
 - Windows packaging behavior and operations: `docs/windows-packaging.md`
 - End-user installation, architecture selection, unsigned-release warnings,
   checksum verification, and data retention: `README.md`
@@ -229,6 +229,9 @@ architectures without accepting new terms; see `docs/windows-packaging.md`.
 
 ## Freshness
 
+- Release draft custody based on `7f15f54`: added numeric-ID draft discovery
+  helper and exact draft rejection fixtures; full candidate archives are now
+  success-only with separate always-retained binary-free diagnostics.
 - Security-serviced 1.0.1 release preparation based on `a9738de`: desktop
   VersionPrefix and README/CHANGELOG updated; no paths, dependencies, source
   integration or exact SQLite applicability assumptions changed.

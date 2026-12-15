@@ -84,7 +84,10 @@ result. Never add ignore lists simply to turn a failed check green.
    exact scoped VEX documents only when applicable. A source/run/artifact
    release record (including actual signing states) and checksums bind the final bytes. Provenance attests final
    assets/SBOMs/checksums. All assets are uploaded into one draft, remote digests
-   checked, then the draft is published once. Immutability must be confirmed.
+   checked, then the draft is published once. An unpublished draft is discovered
+   uniquely by exact tag and reviewed target across the paginated release
+   inventory, then reread by numeric release ID; the tag REST endpoint is not
+   used before publication. Immutability must be confirmed.
    Source must still equal current reviewed main and the version must be newer
    than every published stable release immediately before draft creation and
    again before finalization. Uncertain mutations or incomplete drafts require
@@ -99,6 +102,11 @@ UIAutomation/performance projects contain skipped placeholders. Administrative
 MSI extraction is not interactive installation, repair, upgrade, uninstall,
 accessibility or dedicated-hardware performance qualification. Record these
 manual boundaries honestly in release notes.
+
+Full candidate artifacts retain their existing names and contain installers
+only after all candidate gates succeed. Separate always-retained candidate
+diagnostics whitelist JSON, logs, checksum/manifests and test-report extensions;
+failed security gates do not distribute compiled installers or executables.
 
 ## Verified implementation evidence (2026-12-15)
 

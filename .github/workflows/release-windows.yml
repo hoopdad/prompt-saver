@@ -252,8 +252,8 @@ jobs:
           }
           gh release create "v$env:VERSION" $assets --target $env:GITHUB_SHA --draft --title "Prompt Saver $env:VERSION ($mode)" --notes $notes
           if ($LASTEXITCODE -ne 0) { throw 'Draft creation failed. Never retry an uncertain release mutation without inspection.' }
-          $release = gh api "repos/$env:GH_REPO/releases/tags/v$env:VERSION" | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or !$release.draft -or $release.assets.Count -ne $assets.Count) { throw 'Draft assets incomplete; leave draft unpublished for investigation.' }
+          $release = .\scripts\Get-ReleaseDraft.ps1 -Version $env:VERSION -SourceCommit $env:GITHUB_SHA
+          if ($release.assets.Count -ne $assets.Count) { throw 'Draft assets incomplete; leave draft unpublished for investigation.' }
           foreach ($file in Get-ChildItem .\final-assets -File) {
             $remote = @($release.assets | Where-Object name -eq $file.Name)
             if ($remote.Count -ne 1 -or $remote[0].digest -ne "sha256:$((Get-FileHash $file.FullName).Hash.ToLowerInvariant())") { throw "Draft digest mismatch: $($file.Name)" }
