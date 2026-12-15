@@ -105,6 +105,42 @@ function git {
             if ($LASTEXITCODE -ne $case.expected) { throw "Protected version wrapper regression: $($case.name)" }
         } finally { Pop-Location }
     }
+    foreach ($case in @('exact', 'missing', 'duplicate', 'wrong-target', 'published', 'changed-readback', 'github-error')) {
+        & {
+            param($Case, $Script)
+            $source = 'a' * 40
+            $draft = @{ id = 777; draft = $true; tag_name = 'v1.0.1'; target_commitish = $source; assets = @() }
+            $entries = @($draft)
+            switch ($Case) {
+                'missing' { $entries = @() }
+                'duplicate' { $entries = @($draft, $draft) }
+                'wrong-target' { $draft.target_commitish = 'b' * 40 }
+                'published' { $draft.draft = $false }
+            }
+            $calls = [Collections.Generic.List[string]]::new()
+            function gh {
+                $calls.Add($args[1])
+                $global:LASTEXITCODE = 0
+                if ($Case -eq 'github-error') { $global:LASTEXITCODE = 1; return }
+                if ($args[1] -eq 'repos/fixture/repo/releases?per_page=100') {
+                    $entriesJson = ConvertTo-Json -InputObject $entries -Depth 10 -Compress
+                    "[[],$entriesJson]"
+                } elseif ($args[1] -eq 'repos/fixture/repo/releases/777') {
+                    if ($Case -eq 'changed-readback') { $draft.target_commitish = 'b' * 40 }
+                    $draft | ConvertTo-Json -Depth 10
+                } else { throw 'Draft readback must use the discovered numeric release ID, not the unpublished tag endpoint.' }
+            }
+            $rejected = $false
+            try {
+                $release = & $Script -Version '1.0.1' -SourceCommit $source -Repository 'fixture/repo'
+                if ($release.id -ne 777 -or $calls.Count -ne 2) { throw 'Incorrect release-draft discovery.' }
+            } catch {
+                $rejected = $true
+                if ($Case -eq 'exact') { throw }
+            }
+            if ($Case -ne 'exact' -and !$rejected) { throw "Unsafe draft accepted: $Case" }
+        } $case "$PSScriptRoot\Get-ReleaseDraft.ps1"
+    }
     $publishFixture = Join-Path $testOutput 'publish'
     New-Item $publishFixture -ItemType Directory -Force | Out-Null
     foreach ($name in @('PromptSaver.Desktop.exe', 'e_sqlite3.dll', 'LICENSE.txt')) {

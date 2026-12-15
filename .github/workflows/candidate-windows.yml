@@ -52,7 +52,7 @@ jobs:
           [xml] $project = Get-Content .\src\PromptSaver.Desktop\PromptSaver.Desktop.csproj
           $version = [string]$project.Project.PropertyGroup.VersionPrefix
           .\scripts\Test-InstallerPayload.ps1 -Installer ".\artifacts\installers\$env:RID\PromptSaver-$version-$env:RID.msi" -RuntimeIdentifier $env:RID -ExpectedPublishDirectory ".\artifacts\publish\$env:RID" -SignaturePolicy Unsigned -OutputDirectory .\artifacts\security\candidate
-      - if: always()
+      - if: success()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: candidate-evidence-${{ matrix.rid }}
@@ -64,3 +64,18 @@ jobs:
             artifacts/installers/**/*.msi
             artifacts/manifests/*
             **/TestResults/**
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: candidate-diagnostics-${{ matrix.rid }}
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            artifacts/security/**/*.json
+            artifacts/**/*.log
+            artifacts/manifests/*.json
+            artifacts/manifests/*.txt
+            **/TestResults/**/*.trx
+            **/TestResults/**/*.xml
+            **/TestResults/**/*.json
+            **/TestResults/**/*.log
