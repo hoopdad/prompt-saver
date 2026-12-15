@@ -65,6 +65,19 @@ try {
             if (($issueOperations -join ',') -ne $Case.operations) { throw 'Maintenance issue deduplication regression.' }
         } $case "$PSScriptRoot\Sync-SecurityIssue.ps1"
     }
+    $publishFixture = Join-Path $testOutput 'publish'
+    New-Item $publishFixture -ItemType Directory -Force | Out-Null
+    foreach ($name in @('PromptSaver.Desktop.exe', 'e_sqlite3.dll', 'LICENSE.txt')) {
+        Set-Content (Join-Path $publishFixture $name) 'fixture'
+    }
+    & "$PSScriptRoot\Generate-WixFiles.ps1" -PublishDirectory $publishFixture -OutputFile "$testOutput\Files.wxs"
+    [xml] $harvest = Get-Content "$testOutput\Files.wxs"
+    $sqlite = $harvest.SelectSingleNode("//*[local-name()='File' and @Name='e_sqlite3.dll']")
+    $exe = $harvest.SelectSingleNode("//*[local-name()='File' and @Name='PromptSaver.Desktop.exe']")
+    if (!$sqlite -or !$exe -or $sqlite.CompanionFile -ne $exe.Id -or
+        $sqlite.ParentNode -ne $exe.ParentNode -or $sqlite.KeyPath -eq 'yes') {
+        throw 'SQLite must use application companion versioning without a fabricated resource language.'
+    }
 } finally {
     if (Test-Path -LiteralPath $testOutput) { Remove-Item -LiteralPath $testOutput -Recurse -Force }
 }

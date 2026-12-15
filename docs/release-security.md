@@ -29,8 +29,10 @@ Hosted ICE validation exposed legacy authoring defects hidden by local
 non-elevated validation. Non-advertised shortcut components now use HKCU
 keypaths as ICE requires; product registration and binary installation remain
 per-machine and the desktop shortcut remains optional. Cross-architecture
-detection has no artificial upper version bound. Harvested files use neutral
-language when their version resources supply none. ICE checks stay enabled.
+detection has no artificial upper version bound. The language-neutral SQLite
+DLL is a companion of the application executable for MSI versioning; its
+third-party resources are not modified or assigned a fabricated language.
+ICE checks stay enabled.
 
 The actual bundled NETCore and WindowsDesktop runtime pack identities come from
 the payload's `.deps.json`, not the SDK version. Builds resolve .NET 10's latest

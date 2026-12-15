@@ -26,11 +26,16 @@ if (!$pages.Count) { throw 'Empty NuGet vulnerability index.' }
 $health = @()
 $advisoryData = @()
 $count = 0
+$completePages = 0
 foreach ($page in $pages) {
     $response = Invoke-WebRequest $page.'@id'
     $advisories = $response.Content | ConvertFrom-Json -AsHashtable
     if ($advisories -isnot [Collections.IDictionary]) { throw 'Invalid NuGet advisory page.' }
     $count += $advisories.Count
+    if ($page.'@name' -eq 'base') {
+        if (!$advisories.Count) { throw 'NuGet complete advisory base is empty.' }
+        $completePages++
+    }
     $advisoryData += $advisories
     $health += @{
         url = $page.'@id'; updated = $page.'@updated'; packages = $advisories.Count
@@ -40,7 +45,7 @@ foreach ($page in $pages) {
     }
 }
 # An empty delta is legitimate; the complete dataset must contain advisories.
-if (!$count) { throw 'Empty NuGet advisory dataset.' }
+if (!$count -or !$completePages) { throw 'Missing complete NuGet advisory dataset.' }
 @{ serviceIndex = $NuGetServiceIndex; advisoryPages = $health } |
     ConvertTo-Json -Depth 20 | Set-Content "$output\feed-health.json"
 
