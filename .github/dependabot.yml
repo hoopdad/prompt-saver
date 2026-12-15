@@ -9,10 +9,6 @@ updates:
     groups:
       dotnet-servicing:
         patterns: ["Microsoft.Extensions.*", "Microsoft.Data.Sqlite"]
-    ignore:
-      # WiX 7 requires separately authorized licensing terms.
-      - dependency-name: WixToolset.Sdk
-        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

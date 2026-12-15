@@ -86,13 +86,18 @@ jobs:
             .\scripts\Build-WindowsPackages.ps1 -RuntimeIdentifier all -Version $env:VERSION -SkipPublish -SkipPackageTests
             .\scripts\Sign-WindowsArtifacts.ps1 -Path .\artifacts\installers -CertificatePath $certificate -CertificatePassword $env:WINDOWS_SIGNING_CERTIFICATE_PASSWORD
             .\scripts\New-WindowsPackageManifest.ps1 -ArtifactsDirectory .\artifacts -Version $env:VERSION
-            $env:PROMPTSAVER_ARTIFACTS = "$PWD\artifacts"
-            $env:PROMPTSAVER_PACKAGE_VERSION = $env:VERSION
-            dotnet test --project .\tests\PromptSaver.Package.Tests\PromptSaver.Package.Tests.csproj -c Release -p:TreatWarningsAsErrors=true
-            if ($LASTEXITCODE -ne 0) { throw 'Signed package contracts failed.' }
           } finally {
             if (Test-Path -LiteralPath $certificate) { Remove-Item -LiteralPath $certificate -Force }
           }
+      - name: Verify signed package contracts without signing credentials
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          $env:PROMPTSAVER_ARTIFACTS = "$PWD\artifacts"
+          $env:PROMPTSAVER_PACKAGE_VERSION = $env:VERSION
+          dotnet test --project .\tests\PromptSaver.Package.Tests\PromptSaver.Package.Tests.csproj -c Release -p:TreatWarningsAsErrors=true
+          if ($LASTEXITCODE -ne 0) { throw 'Signed package contracts failed.' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signed-inputs

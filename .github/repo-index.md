@@ -77,7 +77,7 @@
   support policy and component inventory:
   `.github/workflows/security.yml`, `.github/dependabot.yml`, `SECURITY.md`,
   `docs/release-security.md`,
-  `scripts/{Get-SupportedRuntime,Test-SourceSecurity,Test-PayloadSecurity,Test-InstallerPayload,Test-LatestRelease,Test-SecurityScripts}.ps1`
+  `scripts/{Get-SupportedRuntime,Test-SourceSecurity,Test-PayloadSecurity,Test-InstallerPayload,Test-LatestRelease,Test-SecurityScripts,Sync-SecurityIssue}.ps1`
 - Windows packaging behavior and operations: `docs/windows-packaging.md`
 - End-user installation, architecture selection, unsigned-release warnings,
   checksum verification, and data retention: `README.md`
@@ -227,7 +227,7 @@ architectures without accepting new terms; see `docs/windows-packaging.md`.
 ## Freshness
 
 - Release security maintenance based on `9da4f48`: added candidate/security
-  workflows, Dependabot, SECURITY/runbook and the six security scripts above;
+  workflows, Dependabot, SECURITY/runbook and the seven security scripts above;
   no files removed. Preserve WiX 4.0.6 licensing and strict package contracts.
   Hosted run evidence and external publication blockers belong in the runbook,
   not assumed from workflow definitions.

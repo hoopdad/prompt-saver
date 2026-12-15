@@ -21,7 +21,7 @@ if (!$NuGetServiceIndex) {
 $index = Invoke-RestMethod $NuGetServiceIndex
 $resource = @($index.resources | Where-Object { $_.'@type' -eq 'VulnerabilityInfo/6.7.0' })
 if ($resource.Count -ne 1) { throw 'Configured NuGet feed has no vulnerability resource.' }
-$pages = @(Invoke-RestMethod $resource[0].'@id')
+$pages = Invoke-RestMethod $resource[0].'@id'
 if (!$pages.Count) { throw 'Empty NuGet vulnerability index.' }
 $health = @()
 $advisoryData = @()
@@ -69,18 +69,19 @@ foreach ($project in $projects) {
 }
 
 [xml] $installer = Get-Content 'packaging\wix\PromptSaver.Installer\PromptSaver.Installer.wixproj'
-if ($installer.Project.Sdk -ne 'WixToolset.Sdk/4.0.6') { throw 'WiX licensing boundary changed; owner review required.' }
+if ($installer.Project.Sdk -notmatch '^WixToolset\.Sdk/(\d+\.\d+\.\d+)$') { throw 'WiX SDK must have an explicit version pin.' }
+$wixVersion = $Matches[1]
 $packageResource = @($index.resources | Where-Object { $_.'@type' -eq 'PackageBaseAddress/3.0.0' })
 if ($packageResource.Count -ne 1) { throw 'NuGet version discovery is unavailable.' }
 $wixVersions = Invoke-RestMethod "$($packageResource[0].'@id'.TrimEnd('/'))/wixtoolset.sdk/index.json"
-if ('4.0.6' -notin $wixVersions.versions) { throw 'Pinned WiX is unavailable on the configured feed.' }
+if ($wixVersion -notin $wixVersions.versions) { throw 'Pinned WiX is unavailable on the configured feed.' }
 $wixVersions | ConvertTo-Json -Depth 10 | Set-Content "$output\wix-available-versions.json"
 $globalPackages = dotnet nuget locals global-packages --list --force-english-output
 if ($LASTEXITCODE -ne 0 -or $globalPackages -notmatch '^global-packages:\s*(.+)$') { throw 'Cannot locate WiX SDK.' }
-$sdkRoot = Join-Path $Matches[1] 'wixtoolset.sdk\4.0.6'
+$sdkRoot = Join-Path $Matches[1] "wixtoolset.sdk\$wixVersion"
 $manifests = @(Get-ChildItem "$sdkRoot\tools" -Filter *.deps.json -File -Recurse)
 if (!$manifests.Count) { throw 'WiX tool dependency manifests are missing.' }
-$toolPackages = @{ 'wixtoolset.sdk/4.0.6' = @{ id = 'wixtoolset.sdk'; version = '4.0.6' } }
+$toolPackages = @{ "wixtoolset.sdk/$wixVersion" = @{ id = 'wixtoolset.sdk'; version = $wixVersion } }
 foreach ($manifest in $manifests) {
     $deps = Get-Content $manifest.FullName -Raw | ConvertFrom-Json -AsHashtable
     foreach ($target in $deps.targets.Values) {

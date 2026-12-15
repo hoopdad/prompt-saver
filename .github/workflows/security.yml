@@ -103,27 +103,13 @@ jobs:
       contents: read
       issues: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RESULTS: ${{ toJSON(needs) }}
         run: |
-          $results = $env:RESULTS | ConvertFrom-Json
-          $failed = @($results.PSObject.Properties | Where-Object { $_.Value.result -ne 'success' } | ForEach-Object Name)
-          $title = 'Security maintenance requires attention'
-          $issues = gh issue list --state all --search "`"$title`" in:title" --json number,title,author,state | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0) { throw 'Cannot find maintenance issue.' }
-          $issue = @($issues | Where-Object { $_.title -eq $title -and $_.author.login -eq 'github-actions[bot]' } | Select-Object -First 1)
-          $url = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
-          $body = "Latest check: $url`nFailing/incomplete checks: $($failed -join ', '). Review retained evidence. Unavailable feeds are failures, not clean scans. No release bytes were changed."
-          if ($failed.Count) {
-            if ($issue.Count) {
-              if ($issue[0].state -eq 'CLOSED') {
-                gh issue reopen $issue[0].number
-                if ($LASTEXITCODE -ne 0) { throw 'Cannot reopen maintenance issue.' }
-              }
-              gh issue edit $issue[0].number --body $body
-            } else { gh issue create --title $title --body $body }
-          } elseif ($issue.Count -and $issue[0].state -eq 'OPEN') { gh issue close $issue[0].number --comment "All checks passed: $url" }
-          if ($LASTEXITCODE -ne 0) { throw 'Maintenance issue update failed.' }
+          .\scripts\Sync-SecurityIssue.ps1 -Results $env:RESULTS

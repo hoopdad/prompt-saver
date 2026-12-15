@@ -41,7 +41,31 @@ try {
             if (!$Case.pass -and !$rejected) { throw 'Unsafe runtime metadata was accepted.' }
         } $case $testOutput "$PSScriptRoot\Get-SupportedRuntime.ps1"
     }
+    foreach ($case in @(
+        @{ login = 'app/github-actions'; bot = $true; state = 'OPEN'; result = 'failure'; operations = 'list,edit' },
+        @{ login = 'github-actions[bot]'; bot = $true; state = 'CLOSED'; result = 'failure'; operations = 'list,reopen,edit' },
+        @{ login = 'app/github-actions'; bot = $true; state = 'OPEN'; result = 'success'; operations = 'list,close' },
+        @{ login = 'app/github-actions'; bot = $false; state = 'OPEN'; result = 'failure'; operations = 'list,create' },
+        @{ login = 'unrelated-bot'; bot = $true; state = 'OPEN'; result = 'failure'; operations = 'list,create' }
+    )) {
+        & {
+            param($Case, $Script)
+            $issueOperations = [Collections.Generic.List[string]]::new()
+            function gh {
+                $issueOperations.Add($args[1])
+                $global:LASTEXITCODE = 0
+                if ($args[1] -eq 'list') {
+                    @(@{
+                        number = 6; title = 'Security maintenance requires attention'; state = $Case.state
+                        author = @{ login = $Case.login; is_bot = $Case.bot }
+                    }) | ConvertTo-Json -Depth 10 -AsArray
+                }
+            }
+            & $Script -Results (@{ source = @{ result = $Case.result } } | ConvertTo-Json)
+            if (($issueOperations -join ',') -ne $Case.operations) { throw 'Maintenance issue deduplication regression.' }
+        } $case "$PSScriptRoot\Sync-SecurityIssue.ps1"
+    }
 } finally {
     if (Test-Path -LiteralPath $testOutput) { Remove-Item -LiteralPath $testOutput -Recurse -Force }
 }
-Write-Host 'PowerShell syntax and runtime-support policy cases passed.'
+Write-Host 'PowerShell syntax, runtime-support policy and issue deduplication cases passed.'

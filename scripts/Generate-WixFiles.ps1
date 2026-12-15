@@ -119,6 +119,7 @@ try {
             $writer.WriteAttributeString("Id", $fileId)
             $writer.WriteAttributeString("Source", $file.FullName)
             $writer.WriteAttributeString("Name", $file.Name)
+            $writer.WriteAttributeString("DefaultLanguage", "0")
             $writer.WriteAttributeString("KeyPath", "yes")
             $writer.WriteEndElement()
             $writer.WriteEndElement()

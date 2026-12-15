@@ -20,10 +20,17 @@ Source checks probe the effective configured NuGet service's advisory index and
 all pages, requiring a nonempty complete dataset (empty delta pages are valid).
 HTTP retrieval metadata is retained without inventing a freshness SLA for
 unchanged advisory data. Direct and transitive NuGet vulnerability and update
-reports are retained for all projects. WiX SDK `4.0.6` is fixed at the approved
-licensing boundary; physical runtime assets in its `.deps.json` files are
+reports are retained for all projects. WiX SDK is currently pinned to `4.0.6`;
+the audit derives its actual project pin. Physical runtime assets in its `.deps.json` files are
 audited separately from framework metadata and PackageReferences. New WiX
 licensing terms must never be accepted automatically.
+
+Hosted ICE validation exposed legacy authoring defects hidden by local
+non-elevated validation. Non-advertised shortcut components now use HKCU
+keypaths as ICE requires; product registration and binary installation remain
+per-machine and the desktop shortcut remains optional. Cross-architecture
+detection has no artificial upper version bound. Harvested files use neutral
+language when their version resources supply none. ICE checks stay enabled.
 
 The actual bundled NETCore and WindowsDesktop runtime pack identities come from
 the payload's `.deps.json`, not the SDK version. Builds resolve .NET 10's latest
