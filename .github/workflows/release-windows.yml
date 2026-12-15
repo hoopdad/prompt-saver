@@ -222,7 +222,7 @@ jobs:
           @{ version = $env:VERSION; signingRequested = $env:SIGN_REQUESTED -eq 'true'; signatures = $signatures; sourceCommit = $env:GITHUB_SHA; run = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"; artifacts = @($files | ForEach-Object { @{ name = $_.Name; sha256 = (Get-FileHash $_.FullName).Hash.ToLowerInvariant() } }) } |
             ConvertTo-Json -Depth 20 | Set-Content .\final-assets\release-record.json
           Get-ChildItem .\final-assets -File | Sort-Object Name | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLowerInvariant())  $($_.Name)" } | Set-Content .\final-assets\SHA256SUMS.txt
-      - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: final-assets/*
       - name: Create complete draft then publish once
