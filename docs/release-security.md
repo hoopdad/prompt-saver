@@ -119,9 +119,19 @@ manual boundaries honestly in release notes.
   The remaining job failure was the payload advisory gate, not build/tests.
 - [Manual feature-branch servicing candidate](https://github.com/hoopdad/prompt-saver/actions/runs/49643059156)
   requires no signing secrets and publishes no public binaries. Its x64
-  payload contains both runtime packs `10.0.16` and SQLite `3.54.0` from
+  x64 and ARM64 payloads contain both runtime packs `10.0.16` and SQLite `3.54.0` from
   SQLitePCLRaw `2.1.14`; the raw scan has one remaining high match described
-  below. Local servicing validation passed 123 fast tests without skips.
+  below. Both architectures built and passed package contracts; this historical
+  run predates the scoped VEX gate. Local servicing validation passed 123 fast
+  tests without skips.
+- Native ARM64 execution against that actual MSI subsequently verified Grype's
+  supported OpenVEX behavior: one unchanged raw CLI match, zero applicable
+  gate matches, one explicitly retained not-affected finding. A synthetic
+  vulnerable runtime negative control still failed with its critical advisory.
+  [Final scoped candidate execution](https://github.com/hoopdad/prompt-saver/actions/runs/49646847727)
+  and [published-release monitoring](https://github.com/hoopdad/prompt-saver/actions/runs/49646939986)
+  retain the corresponding hosted evidence. Consult their actual conclusions;
+  final PR verification links are recorded in the PR.
 
 ### CVE-2026-119586 applicability
 

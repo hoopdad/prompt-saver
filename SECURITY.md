@@ -11,9 +11,14 @@ databases, or exploit details in public issues.
 Daily maintenance checks source dependencies and the actual latest published
 MSIs, including direct/transitive NuGet packages, WiX's physical tool
 dependencies, bundled .NET servicing/support, and native SQLite. Feed failures
-and high/critical known advisories fail the checks; lower-severity findings
+and applicable high/critical known advisories fail the checks; lower-severity findings
 remain in retained reports for triage. No advisory scanner proves absence of
 vulnerabilities.
+
+Raw scan reports are retained even when a reviewed, exact-component OpenVEX
+statement establishes non-applicability. The current narrowly scoped SQLite
+CLI determination and its executable/source/hash invariants are documented in
+the runbook; changed components require re-evaluation.
 
 Version 1.0.0 was published unsigned. Checksums are integrity evidence, not
 publisher authentication. Owner-approved public releases may be explicitly
