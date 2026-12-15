@@ -3,7 +3,8 @@ param(
     [Parameter(Mandatory)][string] $Installer,
     [Parameter(Mandatory)][ValidateSet('win-x64', 'win-arm64')][string] $RuntimeIdentifier,
     [Parameter(Mandatory)][string] $OutputDirectory,
-    [string] $ExpectedPublishDirectory
+    [string] $ExpectedPublishDirectory,
+    [ValidateSet('Observe', 'Unsigned', 'Signed')][string] $SignaturePolicy = 'Observe'
 )
 $ErrorActionPreference = 'Stop'
 $output = [IO.Path]::GetFullPath($OutputDirectory)
@@ -23,6 +24,8 @@ if ($process.ExitCode -ne 0) { throw "Administrative extraction failed: $($proce
 $executables = @(Get-ChildItem $extract -Filter PromptSaver.Desktop.exe -File -Recurse)
 if ($executables.Count -ne 1) { throw 'Unexpected extracted installer layout.' }
 $publish = $executables[0].DirectoryName
+$signing = & "$PSScriptRoot\Get-ReleaseSignatureEvidence.ps1" -Installer $msi -Executable $executables[0].FullName -Policy $SignaturePolicy
+$signing | ConvertTo-Json | Set-Content "$output\signatures.json"
 if ($ExpectedPublishDirectory) {
     $expectedRoot = [IO.Path]::GetFullPath($ExpectedPublishDirectory)
     $expected = @(Get-ChildItem $expectedRoot -File -Recurse)

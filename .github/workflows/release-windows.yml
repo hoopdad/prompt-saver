@@ -6,12 +6,16 @@ on:
       version:
         description: Reviewed main VersionPrefix (fresh three-part MSI version)
         required: true
+      sign:
+        description: Sign with protected certificate (false publishes clearly labeled unsigned assets)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: signed-windows-release
+  group: windows-release
   cancel-in-progress: false
 
 jobs:
@@ -19,7 +23,8 @@ jobs:
     if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/candidate-windows.yml
 
-  signed-windows-release:
+  build-release:
+    name: Build release packages
     needs: candidate
     if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
@@ -70,6 +75,7 @@ jobs:
           RUNTIME_VERSION: ${{ steps.runtime.outputs.version }}
         run: .\scripts\Build-WindowsPackages.ps1 -RuntimeIdentifier all -Version $env:VERSION -RuntimeFrameworkVersion $env:RUNTIME_VERSION -SkipPackageTests
       - name: Sign executables, package, sign and verify final installers
+        if: inputs.sign
         shell: pwsh
         env:
           VERSION: ${{ steps.version.outputs.value }}
@@ -79,7 +85,7 @@ jobs:
           $certificate = "$env:RUNNER_TEMP\PromptSaver-signing.pfx"
           try {
             if (!$env:WINDOWS_SIGNING_CERTIFICATE_BASE64 -or !$env:WINDOWS_SIGNING_CERTIFICATE_PASSWORD) {
-              throw 'Public signed publication is blocked: configure the protected signing certificate and password. Candidate validation does not require these secrets.'
+              throw 'Signing was requested but certificate/password are missing. Never downgrade to unsigned automatically.'
             }
             [IO.File]::WriteAllBytes($certificate, [Convert]::FromBase64String($env:WINDOWS_SIGNING_CERTIFICATE_BASE64))
             .\scripts\Sign-WindowsArtifacts.ps1 -Path .\artifacts\publish -CertificatePath $certificate -CertificatePassword $env:WINDOWS_SIGNING_CERTIFICATE_PASSWORD
@@ -89,7 +95,7 @@ jobs:
           } finally {
             if (Test-Path -LiteralPath $certificate) { Remove-Item -LiteralPath $certificate -Force }
           }
-      - name: Verify signed package contracts without signing credentials
+      - name: Verify package contracts without signing credentials
         shell: pwsh
         env:
           VERSION: ${{ steps.version.outputs.value }}
@@ -100,7 +106,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Signed package contracts failed.' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: signed-inputs
+          name: release-inputs
           if-no-files-found: error
           retention-days: 14
           path: |
@@ -109,14 +115,14 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: signed-build-diagnostics
+          name: release-build-diagnostics
           path: artifacts/security
           if-no-files-found: warn
           retention-days: 30
 
   final-audit:
-    name: Final signed audit (${{ matrix.rid }})
-    needs: signed-windows-release
+    name: Final payload audit (${{ matrix.rid }})
+    needs: build-release
     strategy:
       fail-fast: false
       matrix:
@@ -130,24 +136,24 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       RID: ${{ matrix.rid }}
-      VERSION: ${{ needs.signed-windows-release.outputs.version }}
+      VERSION: ${{ needs.build-release.outputs.version }}
+      SIGN_REQUESTED: ${{ inputs.sign }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: signed-inputs
+          name: release-inputs
           path: artifacts
       - shell: pwsh
         run: |
           $msi = ".\artifacts\installers\$env:RID\PromptSaver-$env:VERSION-$env:RID.msi"
-          $signature = Get-AuthenticodeSignature $msi
-          if ($signature.Status -ne 'Valid' -or !$signature.TimeStamperCertificate) { throw 'Final MSI signature/timestamp is invalid.' }
-          .\scripts\Test-InstallerPayload.ps1 -Installer $msi -RuntimeIdentifier $env:RID -OutputDirectory .\artifacts\security\final
-          $exe = Get-ChildItem .\artifacts\security\final\extracted -Filter PromptSaver.Desktop.exe -Recurse -File
-          $exeSignature = Get-AuthenticodeSignature $exe.FullName
-          if ($exeSignature.Status -ne 'Valid' -or !$exeSignature.TimeStamperCertificate -or $exeSignature.SignerCertificate.Thumbprint -ne $signature.SignerCertificate.Thumbprint) { throw 'Final EXE signature/timestamp does not match MSI signer.' }
+          $policy = if ($env:SIGN_REQUESTED -eq 'true') { 'Signed' } else { 'Unsigned' }
+          .\scripts\Test-InstallerPayload.ps1 -Installer $msi -RuntimeIdentifier $env:RID -SignaturePolicy $policy -OutputDirectory .\artifacts\security\final
+          $inventory = Get-Content .\artifacts\security\final\scan\inventory.json -Raw | ConvertFrom-Json -AsHashtable
+          $inventory.signing = Get-Content .\artifacts\security\final\signatures.json -Raw | ConvertFrom-Json -AsHashtable
+          $inventory | ConvertTo-Json -Depth 30 | Set-Content .\artifacts\security\final\scan\inventory.json
           New-Item .\final-assets -ItemType Directory | Out-Null
           Copy-Item $msi ".\final-assets\PromptSaver-$env:VERSION-$env:RID.msi"
           Copy-Item ".\artifacts\manifests\PromptSaver-$env:VERSION-$env:RID.spdx.json" .\final-assets
@@ -170,7 +176,7 @@ jobs:
           retention-days: 30
 
   publish:
-    needs: [signed-windows-release, final-audit]
+    needs: [build-release, final-audit]
     if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
     timeout-minutes: 15
@@ -180,7 +186,8 @@ jobs:
       id-token: write
       attestations: write
     env:
-      VERSION: ${{ needs.signed-windows-release.outputs.version }}
+      VERSION: ${{ needs.build-release.outputs.version }}
+      SIGN_REQUESTED: ${{ inputs.sign }}
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
@@ -200,7 +207,11 @@ jobs:
           }
           $files = @(Get-ChildItem .\final-assets -File | Sort-Object Name)
           if (Compare-Object @($expected | Sort-Object) @($files.Name | Sort-Object)) { throw 'Final asset whitelist mismatch.' }
-          @{ version = $env:VERSION; sourceCommit = $env:GITHUB_SHA; run = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"; artifacts = @($files | ForEach-Object { @{ name = $_.Name; sha256 = (Get-FileHash $_.FullName).Hash.ToLowerInvariant() } }) } |
+          $signatures = @(Get-ChildItem .\final-assets -Filter *.inventory.json | ForEach-Object {
+            $inventory = Get-Content $_ -Raw | ConvertFrom-Json
+            @{ runtimeIdentifier = $inventory.runtimeIdentifier; signing = $inventory.signing }
+          })
+          @{ version = $env:VERSION; signingRequested = $env:SIGN_REQUESTED -eq 'true'; signatures = $signatures; sourceCommit = $env:GITHUB_SHA; run = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"; artifacts = @($files | ForEach-Object { @{ name = $_.Name; sha256 = (Get-FileHash $_.FullName).Hash.ToLowerInvariant() } }) } |
             ConvertTo-Json -Depth 20 | Set-Content .\final-assets\release-record.json
           Get-ChildItem .\final-assets -File | Sort-Object Name | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLowerInvariant())  $($_.Name)" } | Set-Content .\final-assets\SHA256SUMS.txt
       - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
@@ -210,7 +221,13 @@ jobs:
         shell: pwsh
         run: |
           $assets = @(Get-ChildItem .\final-assets -File | ForEach-Object FullName)
-          gh release create "v$env:VERSION" $assets --target $env:GITHUB_SHA --draft --title "Prompt Saver $env:VERSION" --generate-notes
+          $mode = if ($env:SIGN_REQUESTED -eq 'true') { 'SIGNED' } else { 'UNSIGNED' }
+          $notes = if ($env:SIGN_REQUESTED -eq 'true') {
+            'Timestamped Authenticode signatures verified on final MSI/application EXE bytes. See checksums, component SBOMs, provenance and release-record.json.'
+          } else {
+            'UNSIGNED RELEASE: no verified Authenticode publisher identity. Windows may show unknown-publisher or SmartScreen warnings. Follow organizational installation policy; do not bypass warnings merely because checksums match. Build/CVE gates passed; checksums and provenance attest integrity/source, not publisher identity. See release-record.json.'
+          }
+          gh release create "v$env:VERSION" $assets --target $env:GITHUB_SHA --draft --title "Prompt Saver $env:VERSION ($mode)" --notes $notes
           if ($LASTEXITCODE -ne 0) { throw 'Draft creation failed. Never retry an uncertain release mutation without inspection.' }
           $release = gh api "repos/$env:GH_REPO/releases/tags/v$env:VERSION" | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or !$release.draft -or $release.assets.Count -ne $assets.Count) { throw 'Draft assets incomplete; leave draft unpublished for investigation.' }

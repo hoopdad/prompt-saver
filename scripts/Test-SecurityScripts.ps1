@@ -78,7 +78,35 @@ try {
         $sqlite.ParentNode -ne $exe.ParentNode -or $sqlite.KeyPath -eq 'yes') {
         throw 'SQLite must use application companion versioning without a fabricated resource language.'
     }
+    foreach ($case in @(
+        @{ policy = 'Unsigned'; status = 'NotSigned'; timestamp = $false; matching = $true; pass = $true },
+        @{ policy = 'Unsigned'; status = 'UnknownError'; timestamp = $false; matching = $true; pass = $false },
+        @{ policy = 'Signed'; status = 'NotSigned'; timestamp = $false; matching = $true; pass = $false },
+        @{ policy = 'Signed'; status = 'Valid'; timestamp = $true; matching = $true; pass = $true },
+        @{ policy = 'Signed'; status = 'Valid'; timestamp = $false; matching = $true; pass = $false },
+        @{ policy = 'Signed'; status = 'Valid'; timestamp = $true; matching = $false; pass = $false }
+    )) {
+        & {
+            param($Case, $Script)
+            function Get-AuthenticodeSignature {
+                @{
+                    Status = $Case.status
+                    TimeStamperCertificate = $(if ($Case.timestamp) { @{ Thumbprint = 'timestamp' } })
+                    SignerCertificate = @{ Thumbprint = $(if ($Case.matching -or $args[0] -eq 'fixture.msi') { 'same' } else { 'different' }) }
+                }
+            }
+            $rejected = $false
+            try {
+                $evidence = & $Script -Installer 'fixture.msi' -Executable 'fixture.exe' -Policy $Case.policy
+                if ($evidence.policy -ne $Case.policy) { throw 'Incorrect signing evidence.' }
+            } catch {
+                $rejected = $true
+                if ($Case.pass) { throw }
+            }
+            if (!$Case.pass -and !$rejected) { throw 'Unsafe signing mode downgrade or invalid signature accepted.' }
+        } $case "$PSScriptRoot\Get-ReleaseSignatureEvidence.ps1"
+    }
 } finally {
     if (Test-Path -LiteralPath $testOutput) { Remove-Item -LiteralPath $testOutput -Recurse -Force }
 }
-Write-Host 'PowerShell syntax, runtime-support policy and issue deduplication cases passed.'
+Write-Host 'PowerShell syntax, runtime support, issue deduplication, MSI harvesting and signing policy cases passed.'

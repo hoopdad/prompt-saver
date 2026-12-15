@@ -16,7 +16,9 @@ remain in retained reports for triage. No advisory scanner proves absence of
 vulnerabilities.
 
 Version 1.0.0 was published unsigned. Checksums are integrity evidence, not
-publisher authentication. New public publication requires timestamped
-Authenticode signatures, final-byte provenance and repository-enforced immutable
-releases. Candidate workflows need no certificate and do not publish installers.
+publisher authentication. Owner-approved public releases may be explicitly
+unsigned (the manual default) or timestamped Authenticode-signed. Build/CVE
+gates, final-byte provenance and repository-enforced immutable releases apply
+to both. Requested signing fails closed and never downgrades automatically.
+Candidate workflows need no certificate and do not publish installers.
 See [the maintenance runbook](docs/release-security.md).

@@ -63,18 +63,23 @@ result. Never add ignore lists simply to turn a failed check green.
 
 1. Update `VersionPrefix`, package/library locks and related release notes in a
    reviewed PR. Merge through main's required checks.
-2. Administrators provision a real code-signing certificate/password in
-   `release-signing`, with owner approval and main-only deployment restriction.
-   Missing secrets block publication, not unsigned candidate validation.
+2. Both release modes use the owner-approved, main-only `release-signing`
+   environment. Unsigned publication is explicitly allowed and is the manual
+   default; the title and notes must warn that publisher identity is unverified.
+   To request signing, administrators must provision a real code-signing
+   certificate/password. Missing/invalid signing material fails closed when
+   requested; it never silently downgrades to unsigned.
 3. Dispatch `Protected Windows Release` on current main with that exact fresh
    three-part version. No tag push publishes automatically. Existing tags or
    releases are rejected; there is no asset clobber.
-4. After native candidates pass, the signing job signs/timestamps/verifies PE
-   inputs, repackages, signs/timestamps/verifies MSI bytes, then reruns strict
-   package tests. Each native final-audit job scans its extracted signed MSI.
+4. After native candidates pass, signed mode signs/timestamps/verifies PE
+   inputs, repackages, then signs/timestamps/verifies MSI bytes. Unsigned mode
+   skips only those signing commands. Both modes run credential-free strict
+   package tests and native final-audit scans. Final MSI and application EXE
+   signature states must match the requested mode and are recorded per RID.
 5. Publication whitelists exactly both MSIs, both file SPDX inventories, both
    component CycloneDX SBOMs and both payload inventories. A source/run/artifact
-   release record and checksums bind the final bytes. Provenance attests final
+   release record (including actual signing states) and checksums bind the final bytes. Provenance attests final
    assets/SBOMs/checksums. All assets are uploaded into one draft, remote digests
    checked, then the draft is published once. Immutability must be confirmed.
    Uncertain mutations or incomplete drafts require inspection, never blind retry.
