@@ -164,3 +164,5 @@ try {
     if (Test-Path -LiteralPath $testOutput) { Remove-Item -LiteralPath $testOutput -Recurse -Force }
 }
 Write-Host 'PowerShell syntax, runtime support, issue deduplication, MSI harvesting, signing and exact VEX scope cases passed.'
+# The successful negative control consumed Grype's expected nonzero status.
+exit 0
