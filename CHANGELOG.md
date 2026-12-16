@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.0.2 - Library double-click open
+
+- Double-clicking a prompt row in the Prompt Library opens that prompt in the
+  detail view while ignoring double-clicks on row action buttons, column
+  headers, empty grid space, and non-left mouse buttons.
+- Retains the 1.0.1 security-serviced runtime packs (`10.0.16`), native SQLite
+  (`3.54.0` via `SQLitePCLRaw 2.1.14`), component SBOMs, payload/advisory gates,
+  and scoped SQLite CLI VEX evidence without changing data formats or storage
+  integration.
+
+The planned public release is explicitly **UNSIGNED**, not a verified publisher
+identity. Checksums and provenance establish integrity/source, not trust in an
+Authenticode publisher. Follow organizational installation policy.
+
+Native x64/ARM64 candidates run fast tests, strict MSI/PE/ReadyToRun contracts,
+administrative extraction with exact payload comparison, component scans, and
+the critical-advisory negative control. The protected release repeats the final
+payload gates. Interactive installation, repair, upgrade, uninstall,
+UI/accessibility, and dedicated-hardware performance remain manual
+qualification boundaries, not claimed automated coverage.
+
 ## 1.0.1 - Security servicing
 
 Replacement for the vulnerable bundled components in 1.0.0. Publication must

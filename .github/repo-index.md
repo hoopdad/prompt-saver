@@ -169,14 +169,16 @@ user data root.
   `src/PromptSaver.Desktop/ViewModels/ShellViewModel.cs`,
   `src/PromptSaver.Desktop/Views`,
   `tests/PromptSaver.Desktop.Tests/ViewModels/ShellViewModelTests.cs`
-- Change Library default loading, page size, pagination, sortable columns, or
-  one-line result presentation:
+- Change Library default loading, page size, pagination, sortable columns,
+  row double-click opening, or one-line result presentation:
   `src/PromptSaver.Application/Dtos/DraftSearchDtos.cs`,
   `src/PromptSaver.Infrastructure/Storage/SqlitePromptSearch.cs`,
   `src/PromptSaver.Desktop/ViewModels/{Library,Shell}ViewModel.cs`,
   `src/PromptSaver.Desktop/Views/LibraryView.xaml`,
+  `src/PromptSaver.Desktop/Views/LibraryView.xaml.cs`,
   `tests/PromptSaver.Infrastructure.Tests/PersistenceIntegrationTests.cs`,
-  `tests/PromptSaver.Desktop.Tests/ViewModels/LibraryViewModelTests.cs`
+  `tests/PromptSaver.Desktop.Tests/ViewModels/LibraryViewModelTests.cs`,
+  `tests/PromptSaver.Desktop.Tests/Views/LibraryViewTests.cs`
 - Change restart-level save/search/copy behavior or typed integration failures:
   `tests/PromptSaver.Infrastructure.Tests/ApplicationIntegrationTests.cs`
 - Change CI or publish validation: `.github/workflows/ci.yml`,
@@ -229,6 +231,11 @@ architectures without accepting new terms; see `docs/windows-packaging.md`.
 
 ## Freshness
 
+- Release 1.0.2 Library double-click open based on `36fc660`: added
+  `tests/PromptSaver.Desktop.Tests/Views/LibraryViewTests.cs`, wired
+  `DataGrid.MouseDoubleClick` in `LibraryView.xaml`/`.cs`, and updated
+  `VersionPrefix`, `README.md`, and `CHANGELOG.md` to `1.0.2`; no dependencies,
+  storage integration, or SQLite applicability assumptions changed.
 - Release draft custody based on `7f15f54`: added numeric-ID draft discovery
   helper and exact draft rejection fixtures; full candidate archives are now
   success-only with separate always-retained binary-free diagnostics.

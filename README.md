@@ -6,19 +6,19 @@ organizing, searching, editing, and copying reusable AI prompts. It uses WPF on
 intent derivation, and optional Ollama or OpenAI-compatible metadata
 enrichment.
 
-## Install the security-serviced release
+## Install the latest release
 
 Download the MSI for your processor from the
 [latest completed release](https://github.com/hoopdad/prompt-saver/releases/latest).
-Version **1.0.1** is the security-serviced replacement for
-1.0.0. Do not install 1.0.0: its bundled runtime and SQLite have known
-high/critical advisories. If the replacement is not yet available, wait rather
-than using the old installers.
+Version **1.0.2** includes the 1.0.1 security servicing updates and opens a
+prompt when you double-click its row in the Library. Do not install 1.0.0: its
+bundled runtime and SQLite have known high/critical advisories. If the latest
+release is not yet available, wait rather than using the old 1.0.0 installers.
 
 | Windows processor | Installer |
 | --- | --- |
-| Intel or AMD (x64) | `PromptSaver-1.0.1-win-x64.msi` |
-| ARM64 (including Snapdragon) | `PromptSaver-1.0.1-win-arm64.msi` |
+| Intel or AMD (x64) | `PromptSaver-1.0.2-win-x64.msi` |
+| ARM64 (including Snapdragon) | `PromptSaver-1.0.2-win-arm64.msi` |
 
 Find your processor under **Settings > System > About > System type**.
 Windows 10 or later is required; no separate .NET installation is needed.
@@ -26,14 +26,14 @@ Close Prompt Saver, double-click the matching MSI, and approve the Windows
 administrator prompt if you choose to install. Launch **Prompt Saver** from
 the Start menu afterward.
 
-**The planned 1.0.1 installers are unsigned.** Windows may display an unknown-publisher
+**The 1.0.2 installers are unsigned.** Windows may display an unknown-publisher
 or SmartScreen warning. There is no verified publisher identity; do not bypass
 a security warning unless your organization's policy allows installation and
 you trust the release source. SHA-256 checksums and per-architecture SPDX file
 manifests are attached to the release. To check a download:
 
 ```powershell
-Get-FileHash .\PromptSaver-1.0.1-win-arm64.msi -Algorithm SHA256
+Get-FileHash .\PromptSaver-1.0.2-win-arm64.msi -Algorithm SHA256
 ```
 
 Compare the hash with the corresponding entry in the downloaded
@@ -84,8 +84,9 @@ available before the database and optional provider discovery finish. Use:
   suggestions populate an editable intent field and can be saved directly,
   including replacing an Unsorted assignment.
 - Library opens to all prompts, defaults to 20 rows per page sorted by intent,
-  supports user-sized pages and reversible column sorting, and exposes
-  intent/metadata review, duplication, and confirmed permanent deletion.
+  supports user-sized pages and reversible column sorting, opens a prompt when
+  double-clicking its row, and exposes intent/metadata review, duplication, and
+  confirmed permanent deletion.
 
 All non-secret user data is stored under:
 
@@ -158,7 +159,7 @@ Architecture and product decisions are documented in `docs/system-design.md`,
 unsigned local MSIs, checksums, SPDX manifests, and run package validation with:
 
 ```powershell
-.\scripts\Build-WindowsPackages.ps1 -RuntimeIdentifier all -Version 1.0.1
+.\scripts\Build-WindowsPackages.ps1 -RuntimeIdentifier all -Version 1.0.2
 ```
 
 The installers never modify `PATH` or remove
