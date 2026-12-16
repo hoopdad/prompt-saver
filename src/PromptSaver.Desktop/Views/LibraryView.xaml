@@ -72,6 +72,7 @@
                   ItemsSource="{Binding Results}"
                   SelectedItem="{Binding SelectedPrompt}"
                   Sorting="OnSorting"
+                  MouseDoubleClick="OnResultsMouseDoubleClick"
                   HeadersVisibility="Column"
                   GridLinesVisibility="Horizontal"
                   RowHeaderWidth="0"
