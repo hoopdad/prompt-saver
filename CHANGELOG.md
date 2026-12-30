@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.0.5 - Automatic security release
 
+- Rebuilt with the current .NET 10 servicing runtime.
 - Installs for the current user, in `%LOCALAPPDATA%\Programs\Prompt Saver`,
   without administrator approval.
 - **Uninstall 1.0.4 or older first.** Those versions were installed for all users
