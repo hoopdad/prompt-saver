@@ -73,7 +73,7 @@
   main-only owner-approved unsigned/optional signed release:
   `scripts/Invoke-LocalCi.ps1`, `.github/workflows/ci.yml`,
   `.github/workflows/{candidate-windows,release-windows}.yml`
-- Daily source and published-payload security, withdrawal of vulnerable old
+- Daily source and published-payload security, withdrawal of vulnerable
   releases with public notices, CodeQL, weekly updates, runtime support policy
   and component inventory:
   `.github/workflows/security.yml`, `.github/dependabot.yml`, `SECURITY.md`,

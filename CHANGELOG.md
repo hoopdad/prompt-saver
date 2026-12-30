@@ -9,8 +9,8 @@
 - Requires Windows 11, or Windows 10 22H2 with current updates. If Windows has
   SQLite older than 3.37, Prompt Saver says so instead of opening the database.
 - Database format, prompts and settings are unchanged.
-- Older releases with known high/critical vulnerabilities are now withdrawn
-  automatically, with a public security notice for each.
+- Releases with known high/critical vulnerabilities are now withdrawn
+  automatically, even when no fix exists, with a public security notice for each.
 - Removes the SQLite CLI VEX exception; the payload gate now has no exceptions.
 
 The planned public release is explicitly **UNSIGNED**, not a verified publisher

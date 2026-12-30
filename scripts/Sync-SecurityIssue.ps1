@@ -24,14 +24,17 @@ $findings = @(if ($EvidenceDirectory -and (Test-Path -LiteralPath $EvidenceDirec
         }
     }
 }) | Sort-Object -Unique
+$unpublished = [bool]($EvidenceDirectory -and (Test-Path -LiteralPath $EvidenceDirectory) -and
+    (Get-ChildItem $EvidenceDirectory -Recurse -File -Filter no-release.json))
 $body = @(
     "Latest check: $url"
-    "Failing/incomplete checks: $($failed -join ', '). Unavailable feeds are failures, not clean scans."
+    if ($failed.Count) { "Failing/incomplete checks: $($failed -join ', '). Unavailable feeds are failures, not clean scans." }
+    if ($unpublished) { 'No release is published, because every earlier one was withdrawn. This issue stays open until a clean version is released.' }
     if ($findings) { ''; 'High/Critical findings in the latest published release:'; $findings }
     ''
-    'For a dependency or runtime finding: merge the fix, raise `VersionPrefix`, then run **Protected Windows Release**. Older vulnerable releases are withdrawn on the next check that passes.'
+    'For a dependency or runtime finding: merge the fix, raise `VersionPrefix`, then run **Protected Windows Release**. If no fix exists, remove or replace the component; the release gate accepts no exceptions. Vulnerable releases are withdrawn by this check even when there is no replacement.'
 ) -join "`n"
-if ($failed.Count) {
+if ($failed.Count -or $unpublished) {
     if ($issue.Count) {
         if ($issue[0].state -eq 'CLOSED') {
             gh issue reopen $issue[0].number

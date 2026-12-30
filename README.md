@@ -54,9 +54,9 @@ before uninstalling if you no longer want them stored.
 
 Prompt Saver does not check for updates itself. To be emailed or notified by
 GitHub, sign in, open this repository, choose **Watch > Custom**, and select
-**Issues** and **Releases**. When an old version is found to contain a known
-high/critical vulnerability, its download is withdrawn and a "Security notice"
-issue names the replacement. Installed copies keep working, but should be
+**Issues** and **Releases**. When a version is found to contain a known
+high/critical vulnerability, its download is withdrawn, even if no fixed version
+exists yet, and a "Security notice" issue says what to do. Installed copies keep working, but should be
 updated.
 
 ## Use the application
@@ -148,8 +148,8 @@ Include both Windows packages and package validation when needed:
 
 GitHub Actions runs CI, native x64/ARM64 package candidates, CodeQL, and
 dependency/published-payload audits on PRs and main. Daily maintenance checks
-the supported published release as well as current source, and withdraws older
-releases that have known high/critical vulnerabilities. Candidates do not
+the supported published release as well as current source, and withdraws
+any release that has a known high/critical vulnerability. Candidates do not
 require signing credentials or publish public installers. Public publication
 is restricted to reviewed main and owner approval, defaults to clearly labeled
 unsigned assets, and optionally uses real signing credentials; 1.0.0
