@@ -89,9 +89,11 @@ jobs:
             $process = Start-Process msiexec.exe -ArgumentList ($Arguments + '/qn', '/norestart', '/L*v', 'msi.log') -PassThru -Wait
             if ($process.ExitCode -ne 0) { Get-Content msi.log -Tail 60; throw "msiexec $Arguments failed: $($process.ExitCode)" }
           }
-          function Get-Installed([string] $Hive) {
-            Get-ItemProperty "${Hive}:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue | Where-Object DisplayName -eq 'Prompt Saver'
+          # Windows lists per-user packages under HKLM too.
+          function Get-Installed {
+            Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName -eq 'Prompt Saver'
           }
+          $registration = 'HKCU:\Software\PromptSaver\Installer'
           $program = "$env:LOCALAPPDATA\Programs\Prompt Saver\PromptSaver.Desktop.exe"
           [xml] $project = Get-Content .\src\PromptSaver.Desktop\PromptSaver.Desktop.csproj
           $version = [string]$project.Project.PropertyGroup.VersionPrefix
@@ -102,10 +104,11 @@ jobs:
           Copy-Item "$output\PromptSaver-$next-$env:RID.msi" $env:RUNNER_TEMP
           foreach ($candidate in $version, $next) {
             Invoke-Msi '/i', "$env:RUNNER_TEMP\PromptSaver-$candidate-$env:RID.msi"
-            $installed = @(Get-Installed HKCU)
-            if ($installed.Count -ne 1 -or $installed[0].DisplayVersion -ne $candidate) { throw "Expected only $candidate for this user." }
-            if (Get-Installed HKLM) { throw 'The package installed for all users.' }
+            $installed = @(Get-Installed)
+            if ($installed.Count -ne 1 -or $installed[0].DisplayVersion -ne $candidate) { throw "Expected only $candidate." }
+            if ((Get-ItemProperty $registration).Version -ne $candidate) { throw "$candidate is not registered for this user." }
+            if (Test-Path "$env:ProgramFiles\Prompt Saver") { throw 'The package installed for all users.' }
             if (!(Test-Path $program)) { throw "$program is missing." }
           }
           Invoke-Msi '/x', $installed[0].PSChildName
-          if ((Get-Installed HKCU) -or (Test-Path $program)) { throw 'Uninstall left the program behind.' }
+          if ((Get-Installed) -or (Test-Path $registration) -or (Test-Path $program)) { throw 'Uninstall left the program behind.' }

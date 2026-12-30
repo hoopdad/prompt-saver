@@ -33,10 +33,10 @@ function Write-Result([string] $Message) {
 
 $msi = $null
 try {
+    # Windows lists per-user packages under HKLM too, so read the version that only a per-user package writes here.
     $getInstalled = {
-        Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
-            Where-Object { $_.DisplayName -eq 'Prompt Saver' -and $_.Publisher -eq 'Prompt Saver Contributors' } |
-            ForEach-Object { [version]$_.DisplayVersion } | Sort-Object | Select-Object -Last 1
+        Get-ItemProperty 'HKCU:\Software\PromptSaver\Installer' -ErrorAction SilentlyContinue |
+            Where-Object Version | ForEach-Object { [version]$_.Version }
     }
     $installed = & $getInstalled
     if (!$installed) { Write-Result 'Prompt Saver is not installed for this user.'; return }

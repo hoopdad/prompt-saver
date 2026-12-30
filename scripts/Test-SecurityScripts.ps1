@@ -481,7 +481,7 @@ exit $status
             [BitConverter]::GetBytes([uint16]($Case.machine ?? 0)).CopyTo($exe, 0x84)
             [IO.File]::WriteAllBytes("$Output\PromptSaver.Desktop.exe", $exe)
             $state = @{ version = $Case.installed; installs = 0 }
-            function Get-ItemProperty { if ($args[0] -like 'HKCU:*' -and $state.version) { [pscustomobject]@{ DisplayName = 'Prompt Saver'; Publisher = 'Prompt Saver Contributors'; DisplayVersion = $state.version } } }
+            function Get-ItemProperty { if ($args[0] -eq 'HKCU:\Software\PromptSaver\Installer') { [pscustomobject]@{ StartMenuShortcut = 1; Version = $state.version } } }
             function Get-Process { if ($Case.open) { 'open' } }
             function Invoke-RestMethod {
                 $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::ASCII.GetBytes('installer'))).ToLowerInvariant()
