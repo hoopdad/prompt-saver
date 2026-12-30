@@ -6,6 +6,9 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    # Updates merge automatically, so wait for bad releases to be noticed. Security updates are not delayed.
+    cooldown:
+      default-days: 7
     groups:
       dotnet-servicing:
         patterns: ["Microsoft.Extensions.*", "Microsoft.Data.Sqlite.Core", "SQLitePCLRaw.*"]
@@ -25,3 +28,6 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    # Updates merge automatically, so wait for bad releases to be noticed. Security updates are not delayed.
+    cooldown:
+      default-days: 7

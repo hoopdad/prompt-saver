@@ -224,7 +224,7 @@ jobs:
           function Assert-PublicationCustody {
             param([switch] $DraftCreated)
             $main = gh api "repos/$env:GH_REPO/commits/main" --jq .sha
-            if ($LASTEXITCODE -ne 0 -or $main -ne $env:GITHUB_SHA) { throw 'Reviewed main changed; rebuild and reapprove exact current source.' }
+            if ($LASTEXITCODE -ne 0 -or $main -ne $env:GITHUB_SHA) { throw 'Reviewed main changed; rebuild exact current source.' }
             $publishedTags = gh api "repos/$env:GH_REPO/releases" --paginate --jq '.[]|select(.draft==false and .prerelease==false)|.tag_name'
             if ($LASTEXITCODE -ne 0) { throw 'Cannot check monotonic release versions.' }
             foreach ($tag in $publishedTags) {

@@ -32,7 +32,7 @@ $body = @(
     if ($unpublished) { 'No release is published, because every earlier one was withdrawn. This issue stays open until a clean version is released.' }
     if ($findings) { ''; 'High/Critical findings in the latest published release:'; $findings }
     ''
-    'For a dependency or runtime finding: merge the fix, raise `VersionPrefix`, then run **Protected Windows Release**. If no fix exists, remove or replace the component; the release gate accepts no exceptions. Vulnerable releases are withdrawn by this check even when there is no replacement.'
+    'Vulnerable releases are withdrawn by this check even when there is no replacement. **Automatic maintenance** then updates, rebuilds or redesigns the application and publishes a new version. It comments here if it needs help.'
 ) -join "`n"
 if ($failed.Count -or $unpublished) {
     if ($issue.Count) {
