@@ -463,9 +463,53 @@ exit $status
             if ($Case.pass -eq $rejected -or ($calls -join ',') -ne $Case.calls) { throw "Wrong publication steps for $($Case.name): $($calls -join ',')" }
         } $case "$PSScriptRoot\Publish-MaintenanceUpdate.ps1"
     }
+    foreach ($case in @(
+        @{ name = 'newer'; installed = '1.0.2'; latest = 'v1.0.10'; machine = 0xAA64; asset = 'arm64'; result = 'Updated 1.0.2 to 1.0.10.' },
+        @{ name = 'x64-program'; installed = '1.0.2'; latest = 'v1.0.4'; machine = 0x8664; asset = 'x64'; result = 'Updated 1.0.2 to 1.0.4.' },
+        @{ name = 'current'; installed = '1.0.4'; latest = 'v1.0.4'; result = 'Up to date: 1.0.4.' },
+        @{ name = 'no-downgrade'; installed = '1.0.5'; latest = 'v1.0.4'; result = 'Up to date: 1.0.5.' },
+        @{ name = 'not-installed'; installed = $null; latest = 'v1.0.4'; result = 'Prompt Saver is not installed for this user.' },
+        @{ name = 'open'; installed = '1.0.2'; latest = 'v1.0.4'; machine = 0xAA64; open = $true; result = 'Waiting to install 1.0.4: Prompt Saver is open.' },
+        @{ name = 'altered'; installed = '1.0.2'; latest = 'v1.0.4'; machine = 0xAA64; asset = 'arm64'; altered = $true; result = 'Failed: PromptSaver-1.0.4-win-arm64.msi does not match its published checksum.' },
+        @{ name = 'installer-failed'; installed = '1.0.2'; latest = 'v1.0.4'; machine = 0xAA64; asset = 'arm64'; exit = 1603; result = 'Failed: Installing 1.0.4 failed with Windows Installer code 1603.' }
+    )) {
+        & {
+            param($Case, $Output, $Script)
+            $null = New-Item -ItemType Directory -Force $Output
+            $exe = [byte[]]::new(0x90)
+            $exe[0x3C] = 0x80
+            [BitConverter]::GetBytes([uint16]($Case.machine ?? 0)).CopyTo($exe, 0x84)
+            [IO.File]::WriteAllBytes("$Output\PromptSaver.Desktop.exe", $exe)
+            $state = @{ version = $Case.installed; installs = 0 }
+            function Get-ItemProperty { if ($args[0] -eq 'HKCU:\Software\PromptSaver\Installer') { [pscustomobject]@{ StartMenuShortcut = 1; Version = $state.version } } }
+            function Get-Process { if ($Case.open) { 'open' } }
+            function Invoke-RestMethod {
+                $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::ASCII.GetBytes('installer'))).ToLowerInvariant()
+                [pscustomobject]@{
+                    tag_name = $Case.latest
+                    assets = @('x64', 'arm64' | ForEach-Object { [pscustomobject]@{ name = "PromptSaver-$($Case.latest.TrimStart('v'))-win-$_.msi"; digest = "sha256:$digest" } })
+                }
+            }
+            function Invoke-WebRequest {
+                param([switch] $UseBasicParsing, $Uri, $OutFile)
+                if ($Uri -notlike "*/$($Case.latest)/*-win-$($Case.asset).msi") { throw "Wrong download: $Uri" }
+                [IO.File]::WriteAllText($OutFile, $(if ($Case.altered) { 'altered' } else { 'installer' }))
+            }
+            function Start-Process {
+                $state.installs++
+                if (!$Case.exit) { $state.version = $Case.latest.TrimStart('v') }
+                [pscustomobject]@{ ExitCode = [int]$Case.exit }
+            }
+            try { $null = & $Script -InstallDirectory $Output -WorkDirectory $Output } catch { if ($Case.result -notlike 'Failed: *') { throw } }
+            $log = @(Get-Content "$Output\update.log")
+            if ($log.Count -ne 1 -or !$log[0].EndsWith("Z $($Case.result)")) { throw "Wrong update result for $($Case.name): $log" }
+            $expectedInstalls = [int]($Case.result -like 'Updated *' -or [bool]$Case.exit)
+            if ($state.installs -ne $expectedInstalls -or (Test-Path "$Output\*.msi")) { throw "Wrong update steps for $($Case.name)." }
+        } $case (Join-Path $testOutput "update-$($case.name)") "$PSScriptRoot\Update-PromptSaver.ps1"
+    }
 } finally {
     if (Test-Path -LiteralPath $testOutput) { Remove-Item -LiteralPath $testOutput -Recurse -Force }
 }
-Write-Host 'PowerShell syntax, runtime support, maintenance issue, release draft, signing, vulnerable-release withdrawal and automatic maintenance cases passed.'
+Write-Host 'PowerShell syntax, runtime support, maintenance issue, release draft, signing, vulnerable-release withdrawal, automatic maintenance and update cases passed.'
 # Fixture commands leave expected nonzero statuses.
 exit 0

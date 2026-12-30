@@ -76,6 +76,8 @@
 - Automatic updates, versioning, AI redesign, merge and release:
   `.github/workflows/maintenance.yml`, `.github/prompts/redesign.md`,
   `scripts/{New-MaintenanceUpdate,Wait-MaintenanceChecks,Add-MaintenanceRedesign,Publish-MaintenanceUpdate}.ps1`
+- Automatic installation of the latest release on one computer:
+  `scripts/Update-PromptSaver.ps1`
 - Daily source and published-payload security, withdrawal of vulnerable
   releases with public notices, CodeQL, weekly updates, runtime support policy
   and component inventory:
@@ -235,6 +237,9 @@ architectures without accepting new terms; see `docs/windows-packaging.md`.
 
 ## Freshness
 
+- Per-user installer and automatic installation based on `36d7855`: added
+  `scripts/Update-PromptSaver.ps1`; no files removed. The candidate workflow now
+  installs, upgrades and uninstalls the package.
 - Automatic maintenance based on `22758b3`: added the workflow, prompt and four
   scripts above; no files removed.
 - Release 1.0.3 Windows SQLite and vulnerable-release withdrawal based on

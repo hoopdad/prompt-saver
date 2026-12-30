@@ -113,7 +113,7 @@ try {
             $fileId = Get-StableId -Prefix "FIL" -Value $relativePath
             $writer.WriteStartElement("Component")
             $writer.WriteAttributeString("Id", $componentId)
-            $writer.WriteAttributeString("Guid", (Get-StableGuid -Value "component/$relativePath"))
+            $writer.WriteAttributeString("Guid", (Get-StableGuid -Value "user-component/$relativePath"))
             $writer.WriteAttributeString("Bitness", "always64")
             $writer.WriteStartElement("File")
             $writer.WriteAttributeString("Id", $fileId)

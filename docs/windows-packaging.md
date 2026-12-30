@@ -1,6 +1,6 @@
 # Windows packaging
 
-Prompt Saver ships separate per-machine MSI packages for Windows x64 and
+Prompt Saver ships separate per-user MSI packages for Windows x64 and
 ARM64:
 
 ```text
@@ -12,7 +12,8 @@ Both contain self-contained, multi-file, ReadyToRun .NET publishes. The
 installer never adds Prompt Saver to `PATH`, never creates a start-at-login
 entry, and never owns or removes `%LOCALAPPDATA%\PromptSaver`. Upgrade, repair,
 and uninstall therefore retain prompts, drafts, configuration, backups, and
-logs. The MSI owns only Program Files binaries, installer registration, and
+logs. The MSI owns only its binaries in
+`%LOCALAPPDATA%\Programs\Prompt Saver`, installer registration, and
 shortcuts.
 
 ## Build unsigned local packages
@@ -49,7 +50,7 @@ linking. Package tests check that no native SQLite is shipped, then inspect MSI 
 architecture, upgrade and launch-condition tables, shortcuts, absence of
 `Environment`/data files, and perform an administrative extraction with
 `msiexec /a`. Administrative extraction does not register or install the
-product machine-wide.
+product.
 
 ## Install behavior
 
@@ -59,7 +60,7 @@ The 1.0.0 assets are unsigned; verify the release's `SHA256SUMS.txt` and follow
 your organization's policy for unknown publishers. See the README for
 interactive installation and architecture selection.
 
-For a managed installation from an elevated PowerShell session:
+For an unattended installation, from a normal PowerShell session as the user:
 
 ```powershell
 msiexec.exe /i .\PromptSaver-1.0.0-win-arm64.msi /qn /norestart /L*v .\PromptSaver-install.log
@@ -67,9 +68,12 @@ msiexec.exe /i .\PromptSaver-1.0.0-win-arm64.msi /qn /norestart /L*v .\PromptSav
 
 Use the x64 filename on Intel/AMD Windows. Windows Installer exit code `0`
 means success; `3010` means success with a restart required. This command
-actually installs machine-wide, unlike the administrative extraction tests.
+actually installs, unlike the administrative extraction tests.
 
-- The packages are per-machine and require elevation when actually installed.
+- The packages install for the current user and never require elevation.
+- Versions up to 1.0.4 were per-machine. Windows Installer cannot upgrade them to a
+  per-user package, so the installer detects them and stops until they are
+  uninstalled, which does require elevation.
 - Same-architecture major upgrades are automatic.
 - Downgrades are blocked with an explicit newer-version message.
 - x64 and ARM64 use separate ProductCode and UpgradeCode families.
@@ -86,11 +90,33 @@ both packages as the shared release-family identifier. Separate architecture
 UpgradeCodes are necessary so Windows Installer can upgrade one architecture
 while treating the other as a blocking related product.
 
-Machine-wide install, repair, upgrade, uninstall, and x64-on-native-ARM64
-transition tests remain protected release qualification because running them
-locally would modify machine state. The release checklist must verify that
+Each candidate run on a hosted x64 and ARM64 runner installs, upgrades and
+uninstalls the package for real. Repair, x64-on-native-ARM64 transitions and removal
+of a per-machine version remain release qualification because running them locally
+would modify machine state. The release checklist must verify that
 `%LOCALAPPDATA%\PromptSaver` has the same identity and contents before and
 after each operation.
+
+## Automatic installation
+
+`scripts/Update-PromptSaver.ps1` keeps one computer on the latest published release.
+Set it up once from a normal PowerShell session, using reviewed source on main:
+
+```powershell
+.\scripts\Update-PromptSaver.ps1 -Register
+```
+
+This copies the script to `%LOCALAPPDATA%\Programs\Prompt Saver Updater` and adds a
+**Prompt Saver Updater** scheduled task, which runs as you, without elevation, daily
+at 09:00 or as soon as possible after a missed run. You must be signed in. It upgrades an existing per-user installation only: a newer version, the same
+architecture, and an installer that matches the checksum GitHub publishes. It waits
+for the next run while Prompt Saver is open. Withdrawn releases are never installed.
+Results are in `update.log` in that folder.
+
+The installers are unsigned, so the checksum proves the download is intact, not who
+built it. Anyone able to publish a release here can run code as you on a computer that
+uses this task. Run `-Register` again to pick up changes to the script, or
+`-Unregister` to remove it.
 
 ## WiX license/toolchain decision
 
@@ -151,4 +177,4 @@ contain skipped placeholders, not completed qualification. Automated package
 inspection does not prove interactive install/repair/upgrade/uninstall,
 screen-reader behavior, or startup performance. Record those untested areas
 in release notes rather than claiming that they passed. Do not install or
-uninstall machine-wide as part of routine local CI.
+uninstall the product as part of routine local CI.

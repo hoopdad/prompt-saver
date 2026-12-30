@@ -28,8 +28,8 @@ licensing terms must never be accepted automatically.
 
 Hosted ICE validation exposed legacy authoring defects hidden by local
 non-elevated validation. Non-advertised shortcut components now use HKCU
-keypaths as ICE requires; product registration and binary installation remain
-per-machine and the desktop shortcut remains optional. Cross-architecture
+keypaths as ICE requires; the desktop shortcut remains optional. Product
+registration and binaries are per-user from 1.0.5 and were per-machine before. Cross-architecture
 detection has no artificial upper version bound. ICE checks stay enabled.
 
 The actual bundled NETCore and WindowsDesktop runtime pack identities come from
@@ -104,7 +104,9 @@ application has no update check, so it cannot reach other users.
 
 The owner permanently authorized automated rebuilds, redesign around
 vulnerabilities with no fix, removal of vulnerable releases and publication on
-2026-12-30. No step needs a person or a particular computer.
+2026-12-30. No step needs a person or a particular computer. The same day, the owner
+also permanently approved automatically installing the latest secure version on their
+own computer; see "Automatic installation" in `docs/windows-packaging.md`.
 
 `.github/workflows/maintenance.yml` starts after each daily security run on main:
 

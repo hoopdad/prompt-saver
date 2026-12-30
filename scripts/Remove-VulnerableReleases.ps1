@@ -44,7 +44,7 @@ function Publish-WithdrawalNotice {
     })
     $digests = @($Release.assets | Where-Object name -like '*.msi' | ForEach-Object { "- ``$($_.name)`` ``$($_.digest)``" })
     $advice = if ($Replacement) {
-        "**What to do:** install [Prompt Saver $Replacement](https://github.com/$Repository/releases/tag/v$Replacement) over your current version. Your prompts and settings are kept. Install current Windows updates too, because newer versions use the SQLite component that Windows supplies."
+        "**What to do:** install [Prompt Saver $Replacement](https://github.com/$Repository/releases/tag/v$Replacement). If you have 1.0.4 or older and are moving to a newer version, uninstall it first; otherwise install over your current version. Your prompts and settings are kept. Install current Windows updates too, because newer versions use the SQLite component that Windows supplies."
     } else {
         "**What to do:** no fixed version is available yet. Your installed copy keeps working, but it contains these vulnerabilities; decide whether to keep using it until a fixed version appears on the [Releases page](https://github.com/$Repository/releases)."
     }

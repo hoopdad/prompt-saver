@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Installs for the current user, in `%LOCALAPPDATA%\Programs\Prompt Saver`,
+  without administrator approval.
+- **Uninstall 1.0.4 or older first.** Those versions were installed for all users
+  and cannot be upgraded in place; the installer stops and says so. Prompts and
+  settings are kept.
+- Adds an optional script that installs new releases automatically.
+
 ## 1.0.4 - Automatic security release
 
 - Rebuilt with the current .NET 10 servicing runtime.
