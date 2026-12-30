@@ -31,6 +31,20 @@ function Write-Result([string] $Message) {
     Write-Output $Message
 }
 
+function Show-Failure([string] $Message) {
+    try {
+        $manager = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+        $toast = $manager::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02)
+        $text = $toast.GetElementsByTagName('text')
+        $null = $text.Item(0).AppendChild($toast.CreateTextNode('Prompt Saver could not update'))
+        $null = $text.Item(1).AppendChild($toast.CreateTextNode("$Message Details: $(Join-Path $WorkDirectory 'update.log')"))
+        # Windows shows notifications only from a registered application, so this uses Windows PowerShell's identity.
+        $manager::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe').Show([Windows.UI.Notifications.ToastNotification]::new($toast))
+    } catch {
+        Write-Warning "Could not show a notification: $($_.Exception.Message)"
+    }
+}
+
 $msi = $null
 try {
     # Windows lists per-user packages under HKLM too, so read the version that only a per-user package writes here.
@@ -72,6 +86,7 @@ try {
     Write-Result "Updated $installed to $version."
 } catch {
     Write-Result "Failed: $($_.Exception.Message)"
+    Show-Failure $_.Exception.Message
     throw
 } finally {
     if ($msi -and (Test-Path -LiteralPath $msi)) { Remove-Item -LiteralPath $msi -Force }
