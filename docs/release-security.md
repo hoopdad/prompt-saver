@@ -104,7 +104,9 @@ application has no update check, so it cannot reach other users.
 
 The owner permanently authorized automated rebuilds, redesign around
 vulnerabilities with no fix, removal of vulnerable releases and publication on
-2026-12-30. No step needs a person or a particular computer.
+2026-12-30. No step needs a person or a particular computer. The same day, the owner
+also permanently approved automatically installing the latest secure version on their
+own computer; see "Automatic installation" in `docs/windows-packaging.md`.
 
 `.github/workflows/maintenance.yml` starts after each daily security run on main:
 

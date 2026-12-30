@@ -92,6 +92,27 @@ locally would modify machine state. The release checklist must verify that
 `%LOCALAPPDATA%\PromptSaver` has the same identity and contents before and
 after each operation.
 
+## Automatic installation
+
+`scripts/Update-PromptSaver.ps1` keeps one computer on the latest published release.
+Set it up once from an elevated PowerShell session, using reviewed source on main:
+
+```powershell
+.\scripts\Update-PromptSaver.ps1 -Register
+```
+
+This copies the script to `%ProgramFiles%\Prompt Saver Updater` and adds a
+**Prompt Saver Updater** scheduled task, which runs as SYSTEM daily at 09:00 and at
+startup. It upgrades an existing installation only: a newer version, the same
+architecture, and an installer that matches the checksum GitHub publishes. It waits
+for the next run while Prompt Saver is open. Withdrawn releases are never installed.
+Results are in `update.log` in that folder.
+
+The installers are unsigned, so the checksum proves the download is intact, not who
+built it. Anyone able to publish a release here can run code as SYSTEM on a computer
+that uses this task. Run `-Register` again to pick up changes to the script, or
+`-Unregister` to remove it.
+
 ## WiX license/toolchain decision
 
 The accepted design originally pinned `WixToolset.Sdk` 7.0.0. A normal build
