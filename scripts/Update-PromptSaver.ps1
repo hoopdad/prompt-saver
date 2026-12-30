@@ -45,7 +45,8 @@ function Show-Failure([string] $Message) {
     }
 }
 
-$msi = $null
+$msi = $version = $null
+$sums = Join-Path $WorkDirectory 'SHA256SUMS.txt'
 try {
     # Windows lists per-user packages under HKLM too, so read the version that only a per-user package writes here.
     $getInstalled = {
@@ -56,10 +57,14 @@ try {
     if (!$installed) { Write-Result 'Prompt Saver is not installed for this user.'; return }
 
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    # Withdrawn releases are drafts, which this endpoint never returns.
-    $release = Invoke-RestMethod -UseBasicParsing -Uri 'https://api.github.com/repos/hoopdad/prompt-saver/releases/latest' -Headers @{ 'User-Agent' = 'PromptSaverUpdater' }
-    if ($release.tag_name -notmatch '^v(\d+\.\d+\.\d+)$') { throw 'The latest release has an unexpected version.' }
-    $version = $Matches[1]
+    # Withdrawn releases are drafts, which this address never serves. The GitHub API is avoided because its
+    # anonymous hourly limit is shared by everyone on the same network.
+    Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/hoopdad/prompt-saver/releases/latest/download/SHA256SUMS.txt' -OutFile $sums
+    $checksums = @{}
+    foreach ($line in Get-Content -LiteralPath $sums) {
+        if ($line -cmatch '^([0-9a-f]{64})  (PromptSaver-(\d+\.\d+\.\d+)-win-(?:x64|arm64)\.msi)$') { $checksums[$Matches[2]] = $Matches[1]; $version = $Matches[3] }
+    }
+    if (!$version) { throw 'The latest release lists no installers.' }
     if ([version]$version -le $installed) { Write-Result "Up to date: $installed."; return }
 
     # An installer for another architecture refuses to upgrade, so match the installed program.
@@ -72,9 +77,8 @@ try {
     if (Get-Process -Name 'PromptSaver.Desktop' -ErrorAction SilentlyContinue) { Write-Result "Waiting to install ${version}: Prompt Saver is open."; return }
 
     $name = "PromptSaver-$version-win-$architecture.msi"
-    $asset = @($release.assets | Where-Object { $_.name -ceq $name })
-    if ($asset.Count -ne 1 -or $asset[0].digest -notmatch '^sha256:([0-9a-f]{64})$') { throw "The release has no verifiable $name." }
-    $expected = $Matches[1]
+    $expected = $checksums[$name]
+    if (!$expected) { throw "The latest release has no checksum for $name." }
     $msi = Join-Path $WorkDirectory $name
     Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/hoopdad/prompt-saver/releases/download/v$version/$name" -OutFile $msi
     if ((Get-FileHash -LiteralPath $msi -Algorithm SHA256).Hash -ne $expected) { throw "$name does not match its published checksum." }
@@ -89,5 +93,5 @@ try {
     Show-Failure $_.Exception.Message
     throw
 } finally {
-    if ($msi -and (Test-Path -LiteralPath $msi)) { Remove-Item -LiteralPath $msi -Force }
+    foreach ($file in $msi, $sums) { if ($file -and (Test-Path -LiteralPath $file)) { Remove-Item -LiteralPath $file -Force } }
 }

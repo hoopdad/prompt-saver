@@ -471,6 +471,7 @@ exit $status
         @{ name = 'not-installed'; installed = $null; latest = 'v1.0.4'; result = 'Prompt Saver is not installed for this user.' },
         @{ name = 'open'; installed = '1.0.2'; latest = 'v1.0.4'; machine = 0xAA64; open = $true; result = 'Waiting to install 1.0.4: Prompt Saver is open.' },
         @{ name = 'altered'; installed = '1.0.2'; latest = 'v1.0.4'; machine = 0xAA64; asset = 'arm64'; altered = $true; result = 'Failed: PromptSaver-1.0.4-win-arm64.msi does not match its published checksum.' },
+        @{ name = 'unlisted'; installed = '1.0.2'; latest = 'v1.0.4'; machine = 0xAA64; unlisted = 'arm64'; result = 'Failed: The latest release has no checksum for PromptSaver-1.0.4-win-arm64.msi.' },
         @{ name = 'installer-failed'; installed = '1.0.2'; latest = 'v1.0.4'; machine = 0xAA64; asset = 'arm64'; exit = 1603; result = 'Failed: Installing 1.0.4 failed with Windows Installer code 1603.' }
     )) {
         & {
@@ -483,15 +484,14 @@ exit $status
             $state = @{ version = $Case.installed; installs = 0 }
             function Get-ItemProperty { if ($args[0] -eq 'HKCU:\Software\PromptSaver\Installer') { [pscustomobject]@{ StartMenuShortcut = 1; Version = $state.version } } }
             function Get-Process { if ($Case.open) { 'open' } }
-            function Invoke-RestMethod {
-                $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::ASCII.GetBytes('installer'))).ToLowerInvariant()
-                [pscustomobject]@{
-                    tag_name = $Case.latest
-                    assets = @('x64', 'arm64' | ForEach-Object { [pscustomobject]@{ name = "PromptSaver-$($Case.latest.TrimStart('v'))-win-$_.msi"; digest = "sha256:$digest" } })
-                }
-            }
             function Invoke-WebRequest {
                 param([switch] $UseBasicParsing, $Uri, $OutFile)
+                if ($Uri -like '*/releases/latest/download/SHA256SUMS.txt') {
+                    $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::ASCII.GetBytes('installer'))).ToLowerInvariant()
+                    $names = 'x64', 'arm64' | Where-Object { $_ -ne $Case.unlisted } | ForEach-Object { "PromptSaver-$($Case.latest.TrimStart('v'))-win-$_.msi" }
+                    @($names) + 'release-record.json' | ForEach-Object { "$digest  $_" } | Set-Content -LiteralPath $OutFile
+                    return
+                }
                 if ($Uri -notlike "*/$($Case.latest)/*-win-$($Case.asset).msi") { throw "Wrong download: $Uri" }
                 [IO.File]::WriteAllText($OutFile, $(if ($Case.altered) { 'altered' } else { 'installer' }))
             }
@@ -504,7 +504,7 @@ exit $status
             $log = @(Get-Content "$Output\update.log")
             if ($log.Count -ne 1 -or !$log[0].EndsWith("Z $($Case.result)")) { throw "Wrong update result for $($Case.name): $log" }
             $expectedInstalls = [int]($Case.result -like 'Updated *' -or [bool]$Case.exit)
-            if ($state.installs -ne $expectedInstalls -or (Test-Path "$Output\*.msi")) { throw "Wrong update steps for $($Case.name)." }
+            if ($state.installs -ne $expectedInstalls -or (Test-Path "$Output\*.msi") -or (Test-Path "$Output\SHA256SUMS.txt")) { throw "Wrong update steps for $($Case.name)." }
         } $case (Join-Path $testOutput "update-$($case.name)") "$PSScriptRoot\Update-PromptSaver.ps1"
     }
 } finally {
