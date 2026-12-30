@@ -10,15 +10,22 @@ databases, or exploit details in public issues.
 
 Daily maintenance checks source dependencies and the actual latest published
 MSIs, including direct/transitive NuGet packages, WiX's physical tool
-dependencies, bundled .NET servicing/support, and native SQLite. Feed failures
-and applicable high/critical known advisories fail the checks; lower-severity findings
+dependencies, and bundled .NET servicing/support. Feed failures
+and high/critical known advisories fail the checks; lower-severity findings
 remain in retained reports for triage. No advisory scanner proves absence of
 vulnerabilities.
 
-Raw scan reports are retained even when a reviewed, exact-component OpenVEX
-statement establishes non-applicability. The current narrowly scoped SQLite
-CLI determination and its executable/source/hash invariants are documented in
-the runbook; changed components require re-evaluation.
+From 1.0.3, SQLite is the `winsqlite3.dll` component of Windows, not part of
+Prompt Saver, so Windows Update services it and these checks do not cover it.
+Moving to it does not by itself fix a SQLite vulnerability: a fix applies once
+Microsoft releases it and the PC installs it.
+
+When the latest release passes its checks, older releases with known
+high/critical vulnerabilities are withdrawn automatically and a public "Security
+notice" issue names the affected version, advisories and replacement. Watch this
+repository's **Issues** and **Releases** to be notified. There is no in-app update
+check. If the latest release itself is affected, nothing is withdrawn until a
+fixed release is published.
 
 Version 1.0.0 was published unsigned. Checksums are integrity evidence, not
 publisher authentication. Owner-approved public releases may be explicitly

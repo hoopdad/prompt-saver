@@ -129,20 +129,22 @@ Pin packages centrally in `Directory.Packages.props`:
 | Package | Version | Project/use |
 | --- | --- | --- |
 | `CommunityToolkit.Mvvm` | `8.4.2` | Desktop MVVM source generators and commands |
-| `Microsoft.Extensions.DependencyInjection` | `10.0.12` | Desktop composition root |
-| `Microsoft.Extensions.Http` | `10.0.12` | Infrastructure `HttpClient` lifetimes |
-| `Microsoft.Extensions.Logging.Abstractions` | `10.0.12` | Application/infrastructure logging boundary |
-| `Microsoft.Data.Sqlite` | `10.0.12` | SQLite and bundled native SQLite/FTS5 |
-| `Microsoft.NET.Test.Sdk` | `18.10.1` | Test host |
-| `xunit.v3` | `4.0.1` | Test framework |
-| `xunit.runner.visualstudio` | `4.0.0` | Visual Studio/`dotnet test` adapter |
-| `coverlet.collector` | `10.0.1` | Coverage collection |
+| `Microsoft.Extensions.DependencyInjection` | `10.0.16` | Desktop composition root |
+| `Microsoft.Extensions.Http` | `10.0.16` | Infrastructure `HttpClient` lifetimes |
+| `Microsoft.Extensions.Logging.Abstractions` | `10.0.16` | Application/infrastructure logging boundary |
+| `Microsoft.Data.Sqlite.Core` | `10.0.16` | SQLite access without a bundled native library |
+| `SQLitePCLRaw.provider.winsqlite3` | `2.1.11` | Windows' built-in SQLite/FTS5 (`winsqlite3.dll`) |
+| `SQLitePCLRaw.core` | `2.1.14` | SQLite binding layer |
+| `Microsoft.NET.Test.Sdk` | `18.13.0` | Test host |
+| `xunit.v3` | `4.0.4` | Test framework |
+| `xunit.runner.visualstudio` | `4.0.2` | Visual Studio/`dotnet test` adapter |
+| `coverlet.collector` | `10.1.1` | Coverage collection |
 | `FlaUI.Core` | `5.0.0` | Release UI Automation harness |
 | `FlaUI.UIA3` | `5.0.0` | UIA3 automation provider |
 | `WixToolset.Sdk` | `4.0.6` | SDK-style x64/ARM64 MSI builds without requiring acceptance of the WiX 7 OSMF EULA |
 
-These exact versions were found in the configured NuGet feed on 2026-10-01.
-They are the implementation baseline, not a floating "latest" instruction. The
+The baseline was set on 2026-10-01 and has been serviced since;
+`Directory.Packages.props` is authoritative. These are exact pins, not a floating "latest" instruction. The
 first scaffold slice must restore every pin from a clean NuGet cache and record
 a deliberate substitution in this document if compatibility testing requires
 one. Do not silently change a major version.
@@ -160,6 +162,13 @@ or general-purpose resilience package is required. Use `System.Text.Json`,
 logger. Implement bounded retries at the provider application boundary.
 
 ## 5. SQLite and FTS5 decision
+
+Use the `winsqlite3.dll` that Windows ships instead of bundling a native SQLite.
+A bundled copy needs a new Prompt Saver release for every SQLite advisory;
+Windows Update services the built-in one. The trade-off is that its version
+depends on the PC: STRICT tables need 3.37, so initialization rejects anything
+older with an instruction to update Windows. This is why Windows 10 support
+starts at 22H2 with current updates.
 
 Use direct SQL because FTS5 replacement, migrations, backup, and integrity
 commands are SQLite-specific. All repositories share an explicit unit of work.
@@ -267,7 +276,7 @@ Rules:
 
 `Generate-WixFiles.ps1` deterministically emits `Files.wxs` from the publish
 directory. `Verify-PublishArchitecture.ps1` fails when managed host, PE machine
-type, SQLite native library, or WiX platform does not match the requested RID.
+type, or WiX platform does not match the requested RID.
 
 Pull-request MSIs are unsigned and clearly labeled. Protected release jobs sign
 executables and MSIs, timestamp signatures, generate checksums and an SBOM, and

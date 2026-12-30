@@ -160,11 +160,6 @@ jobs:
           Copy-Item ".\artifacts\manifests\PromptSaver-$env:VERSION-$env:RID.spdx.json" .\final-assets
           Copy-Item .\artifacts\security\final\scan\sbom.cdx.json ".\final-assets\PromptSaver-$env:VERSION-$env:RID.cdx.json"
           Copy-Item .\artifacts\security\final\scan\inventory.json ".\final-assets\PromptSaver-$env:VERSION-$env:RID.inventory.json"
-          Copy-Item .\artifacts\security\final\scan\sqlite-applicability.json ".\final-assets\PromptSaver-$env:VERSION-$env:RID.applicability.json"
-          $applicability = Get-Content .\artifacts\security\final\scan\sqlite-applicability.json -Raw | ConvertFrom-Json
-          if ($applicability.eligible) {
-            Copy-Item .\artifacts\security\final\scan\sqlite-cli.openvex.json ".\final-assets\PromptSaver-$env:VERSION-$env:RID.vex.json"
-          }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: final-assets-${{ matrix.rid }}
@@ -209,9 +204,7 @@ jobs:
         shell: pwsh
         run: |
           $expected = foreach ($rid in @('win-x64', 'win-arm64')) {
-            foreach ($extension in @('msi', 'spdx.json', 'cdx.json', 'inventory.json', 'applicability.json')) { "PromptSaver-$env:VERSION-$rid.$extension" }
-            $applicability = Get-Content ".\final-assets\PromptSaver-$env:VERSION-$rid.applicability.json" -Raw | ConvertFrom-Json
-            if ($applicability.eligible) { "PromptSaver-$env:VERSION-$rid.vex.json" }
+            foreach ($extension in @('msi', 'spdx.json', 'cdx.json', 'inventory.json')) { "PromptSaver-$env:VERSION-$rid.$extension" }
           }
           $files = @(Get-ChildItem .\final-assets -File | Sort-Object Name)
           if (Compare-Object @($expected | Sort-Object) @($files.Name | Sort-Object)) { throw 'Final asset whitelist mismatch.' }

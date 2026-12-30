@@ -44,8 +44,8 @@ script does not stop that process or overwrite its loaded files. It writes the
 new publish to a version-suffixed sibling and uses that clean directory for the
 MSI and tests.
 
-The build verifies `PromptSaver.Desktop.exe` and `e_sqlite3.dll` PE machine
-headers before linking. Package tests then inspect MSI properties, summary
+The build verifies the `PromptSaver.Desktop.exe` PE machine header before
+linking. Package tests check that no native SQLite is shipped, then inspect MSI properties, summary
 architecture, upgrade and launch-condition tables, shortcuts, absence of
 `Environment`/data files, and perform an administrative extraction with
 `msiexec /a`. Administrative extraction does not register or install the

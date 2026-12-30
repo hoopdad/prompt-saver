@@ -27,6 +27,18 @@ public sealed class PersistenceIntegrationTests
         Assert.True(Directory.Exists(paths.Logs));
     }
 
+    [Theory]
+    [InlineData("3.36.0", false)]
+    [InlineData("unknown", false)]
+    [InlineData("3.37.0", true)]
+    [InlineData("3.51.1", true)]
+    public void WindowsSqliteVersionMustSupportStrictTables(string version, bool supported)
+    {
+        AppError? error = SqliteConnectionFactory.CheckSqliteVersion(version);
+
+        Assert.Equal(supported ? null : "storage.windows_sqlite_unsupported", error?.Key);
+    }
+
     [Fact]
     public async Task CaptureDraftRoundTripsUnicodeAndPreservesCorruptInput()
     {

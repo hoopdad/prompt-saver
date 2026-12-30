@@ -73,11 +73,12 @@
   main-only owner-approved unsigned/optional signed release:
   `scripts/Invoke-LocalCi.ps1`, `.github/workflows/ci.yml`,
   `.github/workflows/{candidate-windows,release-windows}.yml`
-- Daily source and published-payload security, CodeQL, weekly updates, runtime
-  support policy and component inventory:
+- Daily source and published-payload security, withdrawal of vulnerable old
+  releases with public notices, CodeQL, weekly updates, runtime support policy
+  and component inventory:
   `.github/workflows/security.yml`, `.github/dependabot.yml`, `SECURITY.md`,
   `docs/release-security.md`,
-  `scripts/{Get-SupportedRuntime,Get-ReleaseSignatureEvidence,Get-ReleaseDraft,New-SqliteVex,Test-SourceSecurity,Test-PayloadSecurity,Test-InstallerPayload,Test-LatestRelease,Test-SecurityScripts,Sync-SecurityIssue}.ps1`
+  `scripts/{Get-SupportedRuntime,Get-ReleaseSignatureEvidence,Get-ReleaseDraft,Install-ScanTools,Remove-VulnerableReleases,Test-SourceSecurity,Test-PayloadSecurity,Test-InstallerPayload,Test-LatestRelease,Test-SecurityScripts,Sync-SecurityIssue}.ps1`
 - Windows packaging behavior and operations: `docs/windows-packaging.md`
 - End-user installation, architecture selection, unsigned-release warnings,
   checksum verification, and data retention: `README.md`
@@ -231,6 +232,11 @@ architectures without accepting new terms; see `docs/windows-packaging.md`.
 
 ## Freshness
 
+- Release 1.0.3 Windows SQLite and vulnerable-release withdrawal based on
+  `a218a04`: added `scripts/{Install-ScanTools,Remove-VulnerableReleases}.ps1`,
+  deleted `scripts/New-SqliteVex.ps1`. `SqliteConnectionFactory` selects
+  `winsqlite3.dll` and checks its version; no native SQLite ships. Projects
+  restore for `win-x64` on non-Windows hosts so Dependabot lock files stay valid.
 - Release 1.0.2 Library double-click open based on `36fc660`: added
   `tests/PromptSaver.Desktop.Tests/Views/LibraryViewTests.cs`, wired
   `DataGrid.MouseDoubleClick` in `LibraryView.xaml`/`.cs`, and updated

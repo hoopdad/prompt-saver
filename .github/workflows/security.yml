@@ -91,10 +91,41 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
+  withdraw:
+    name: Withdraw vulnerable superseded releases
+    if: github.ref == 'refs/heads/main'
+    needs: released
+    runs-on: windows-latest
+    timeout-minutes: 15
+    concurrency:
+      group: release-withdrawal
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - shell: pwsh
+        run: .\scripts\Remove-VulnerableReleases.ps1
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: withdrawal-evidence
+          path: |
+            artifacts/security/withdrawal/**/*.json
+            artifacts/security/withdrawal/**/*.log
+          retention-days: 90
+          if-no-files-found: warn
+
   report:
     name: Update security maintenance issue
     if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
-    needs: [source, codeql, released]
+    needs: [source, codeql, released, withdraw]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     concurrency:
@@ -107,10 +138,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        continue-on-error: true
+        with:
+          pattern: released-security-evidence-*
+          path: evidence
       - shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RESULTS: ${{ toJSON(needs) }}
         run: |
-          .\scripts\Sync-SecurityIssue.ps1 -Results $env:RESULTS
+          .\scripts\Sync-SecurityIssue.ps1 -Results $env:RESULTS -EvidenceDirectory evidence

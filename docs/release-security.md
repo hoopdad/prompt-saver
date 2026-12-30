@@ -30,22 +30,22 @@ Hosted ICE validation exposed legacy authoring defects hidden by local
 non-elevated validation. Non-advertised shortcut components now use HKCU
 keypaths as ICE requires; product registration and binary installation remain
 per-machine and the desktop shortcut remains optional. Cross-architecture
-detection has no artificial upper version bound. The language-neutral SQLite
-DLL is a companion of the application executable for MSI versioning; its
-third-party resources are not modified or assigned a fabricated language.
-ICE checks stay enabled.
+detection has no artificial upper version bound. ICE checks stay enabled.
 
 The actual bundled NETCore and WindowsDesktop runtime pack identities come from
 the payload's `.deps.json`, not the SDK version. Builds resolve .NET 10's latest
 supported runtime from Microsoft's releases metadata and explicitly pass
 `RuntimeFrameworkVersion`; scanning verifies both actual pack versions.
-SQLite's native version is read through `sqlite3_libversion` on its matching
-architecture. Syft generates a CycloneDX component SBOM, augmented with those
-runtime identities and native SQLite CPE/version/hash. Grype scans that SBOM
+From 1.0.3 no native SQLite ships; the inventory records that Windows supplies
+`winsqlite3.dll`. For earlier releases the scan reads the bundled version through
+`sqlite3_libversion` on its matching architecture. Syft generates a CycloneDX
+component SBOM, augmented with the runtime identities and any bundled SQLite
+CPE/version/hash. Grype scans that SBOM
 using an explicitly updated healthy database, with its documented 120-hour
 maximum built-age policy. Scanner binaries are version/SHA-256 pinned; update
 discovery records current upstream scanner and WiX releases. Known high/critical
-advisories block; lower severities remain visible for triage.
+advisories block without exceptions; lower severities remain visible for triage.
+Every scan also adds a synthetic vulnerable runtime and must block it.
 
 Legacy SPDX file inventories are preserved for integrity; they are not treated
 as component vulnerability inventories. The daily scan downloads the actual
@@ -55,10 +55,33 @@ without installation, then inventories/scans its payload even for unsigned
 
 All failing jobs retain available diagnostics for 14-30 days. Scheduled checks
 on main maintain one bot-authored issue by editing/reopening it, not posting
-daily duplicate issues. To investigate, use Actions job logs and the
+daily duplicate issues. It names each high/critical advisory, component and known
+fixed version. To investigate, use Actions job logs and the
 `source-security-evidence`, `released-security-evidence-*`, and
 `candidate-evidence-*` artifacts. A nonzero scanner/feed exit is not a clean
 result. Never add ignore lists simply to turn a failed check green.
+
+## Withdrawing vulnerable releases
+
+After both `Published payload` jobs pass on main, `Withdraw vulnerable superseded
+releases` runs `scripts/Remove-VulnerableReleases.ps1` over every published stable
+release older than the latest:
+
+1. Download its CycloneDX SBOMs, check GitHub's SHA-256 digests, and scan them with
+   the current advisory database. A release's own published VEX is honored.
+2. With no high/critical match, keep the release.
+3. Otherwise open one public "Security notice" issue recording the advisories,
+   installer digests and replacement version, then return the release to draft. If
+   GitHub refuses that for an immutable release, delete the release. Its Git tag
+   and source stay; version numbers are never reused.
+
+The latest release is never withdrawn. Missing SBOMs, digest mismatches, feed
+errors and scanner errors fail the job without withdrawing that release. A retry
+reuses an existing bot-authored notice. `withdrawal-evidence` keeps each decision
+for 90 days.
+
+GitHub notifies people who watch the repository's Issues or Releases. The
+application has no update check, so it cannot reach other users.
 
 ## Public release procedure
 
@@ -80,8 +103,7 @@ result. Never add ignore lists simply to turn a failed check green.
    package tests and native final-audit scans. Final MSI and application EXE
    signature states must match the requested mode and are recorded per RID.
 5. Publication whitelists exactly both MSIs, both file SPDX inventories, both
-   component CycloneDX SBOMs, both payload/applicability inventories, and the
-   exact scoped VEX documents only when applicable. A source/run/artifact
+   component CycloneDX SBOMs, and both payload inventories. A source/run/artifact
    release record (including actual signing states) and checksums bind the final bytes. Provenance attests final
    assets/SBOMs/checksums. All assets are uploaded into one draft, remote digests
    checked, then the draft is published once. An unpublished draft is discovered
@@ -141,7 +163,10 @@ failed security gates do not distribute compiled installers or executables.
   retain the corresponding hosted evidence. Consult their actual conclusions;
   final PR verification links are recorded in the PR.
 
-### CVE-2026-119586 applicability
+### CVE-2026-119586 applicability (1.0.1 and 1.0.2 only)
+
+This section is historical. `New-SqliteVex.ps1` and its gate were removed in 1.0.3,
+which ships no SQLite.
 
 The [CNA record](https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/2026/119xxx/CVE-2026-119586.json)
 describes the **SQLite CLI** `.recover` output being piped back into `sqlite3`,
