@@ -111,7 +111,8 @@ This copies the script to `%LOCALAPPDATA%\Programs\Prompt Saver Updater` and add
 at 09:00 or as soon as possible after a missed run. You must be signed in. It upgrades an existing per-user installation only: a newer version, the same
 architecture, and an installer that matches the checksum GitHub publishes. It waits
 for the next run while Prompt Saver is open. Withdrawn releases are never installed.
-Results are in `update.log` in that folder.
+Results are in `update.log` in that folder, and a failed update also shows a Windows
+notification.
 
 The installers are unsigned, so the checksum proves the download is intact, not who
 built it. Anyone able to publish a release here can run code as you on a computer that
