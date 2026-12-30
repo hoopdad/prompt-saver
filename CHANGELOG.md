@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.0.4 - Automatic security release
 
+- Rebuilt with the current .NET 10 servicing runtime.
 - Security updates, rebuilds, redesigns and releases are now automatic.
 
 ## 1.0.3 - SQLite from Windows
