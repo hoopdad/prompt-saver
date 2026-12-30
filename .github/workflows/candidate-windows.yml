@@ -79,7 +79,7 @@ jobs:
             **/TestResults/**/*.xml
             **/TestResults/**/*.json
             **/TestResults/**/*.log
-      # Runs last because the upgrade build replaces the candidate's checksums.
+      # Runs last because the upgrade build replaces the candidate and its checksums.
       - name: Install, upgrade and uninstall for the current user
         shell: pwsh
         env:
@@ -96,9 +96,12 @@ jobs:
           [xml] $project = Get-Content .\src\PromptSaver.Desktop\PromptSaver.Desktop.csproj
           $version = [string]$project.Project.PropertyGroup.VersionPrefix
           $next = '255.0.0'
+          $output = ".\artifacts\installers\$env:RID"
+          Copy-Item "$output\PromptSaver-$version-$env:RID.msi" $env:RUNNER_TEMP
           .\scripts\Build-WindowsPackages.ps1 -RuntimeIdentifier $env:RID -Version $next -SkipPublish -SkipPackageTests
+          Copy-Item "$output\PromptSaver-$next-$env:RID.msi" $env:RUNNER_TEMP
           foreach ($candidate in $version, $next) {
-            Invoke-Msi '/i', ".\artifacts\installers\$env:RID\PromptSaver-$candidate-$env:RID.msi"
+            Invoke-Msi '/i', "$env:RUNNER_TEMP\PromptSaver-$candidate-$env:RID.msi"
             $installed = @(Get-Installed HKCU)
             if ($installed.Count -ne 1 -or $installed[0].DisplayVersion -ne $candidate) { throw "Expected only $candidate for this user." }
             if (Get-Installed HKLM) { throw 'The package installed for all users.' }
