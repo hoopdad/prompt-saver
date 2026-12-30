@@ -20,12 +20,12 @@ Prompt Saver, so Windows Update services it and these checks do not cover it.
 Moving to it does not by itself fix a SQLite vulnerability: a fix applies once
 Microsoft releases it and the PC installs it.
 
-When the latest release passes its checks, older releases with known
-high/critical vulnerabilities are withdrawn automatically and a public "Security
-notice" issue names the affected version, advisories and replacement. Watch this
-repository's **Issues** and **Releases** to be notified. There is no in-app update
-check. If the latest release itself is affected, nothing is withdrawn until a
-fixed release is published.
+Any published release with a known high/critical vulnerability, including the
+latest, is withdrawn automatically by the next daily check. This applies even when
+no fix exists, so there may be no download until a clean version is released. A
+public "Security notice" issue names the affected version, advisories and any
+replacement. Watch this repository's **Issues** and **Releases** to be notified.
+There is no in-app update check.
 
 Version 1.0.0 was published unsigned. Checksums are integrity evidence, not
 publisher authentication. Owner-approved public releases may be explicitly

@@ -4,7 +4,7 @@ param(
     [string] $OutputDirectory = 'artifacts\security\withdrawal',
     [string] $GrypePath
 )
-# Run only after the latest release has passed its own payload scan.
+# Every published release is judged on its own scan, even when no fixed version exists to replace it.
 $ErrorActionPreference = 'Stop'
 $output = [IO.Path]::GetFullPath($OutputDirectory)
 New-Item $output -ItemType Directory -Force | Out-Null
@@ -31,7 +31,7 @@ function Save-ReleaseAsset {
 }
 
 function Publish-WithdrawalNotice {
-    param($Release, [string] $Version, [string[]] $Advisories, [string] $LatestVersion)
+    param($Release, [string] $Version, [string[]] $Advisories, [string] $Replacement)
     $title = "Security notice: Prompt Saver $Version has been withdrawn"
     $found = gh issue list --repo $Repository --state all --limit 100 --search "`"$title`" in:title" --json 'number,title,author'
     if ($LASTEXITCODE -ne 0) { throw 'Cannot check existing security notices.' }
@@ -43,10 +43,15 @@ function Publish-WithdrawalNotice {
         if ($_ -like 'CVE-*') { "- [$_](https://nvd.nist.gov/vuln/detail/$_)" } else { "- [$_](https://github.com/advisories/$_)" }
     })
     $digests = @($Release.assets | Where-Object name -like '*.msi' | ForEach-Object { "- ``$($_.name)`` ``$($_.digest)``" })
+    $advice = if ($Replacement) {
+        "**What to do:** install [Prompt Saver $Replacement](https://github.com/$Repository/releases/tag/v$Replacement) over your current version. Your prompts and settings are kept. Install current Windows updates too, because newer versions use the SQLite component that Windows supplies."
+    } else {
+        "**What to do:** no fixed version is available yet. Your installed copy keeps working, but it contains these vulnerabilities; decide whether to keep using it until a fixed version appears on the [Releases page](https://github.com/$Repository/releases)."
+    }
     $body = @(
         "Prompt Saver $Version includes third-party components with known High or Critical vulnerabilities, so its download is being removed."
         ''
-        "**What to do:** install [Prompt Saver $LatestVersion](https://github.com/$Repository/releases/tag/v$LatestVersion) over your current version. Your prompts and settings are kept. Install current Windows updates too, because newer versions use the SQLite component that Windows supplies."
+        $advice
         ''
         'Known vulnerabilities reported for this version:'
         $links
@@ -60,23 +65,19 @@ function Publish-WithdrawalNotice {
     if ($LASTEXITCODE -ne 0) { throw 'Cannot publish the security notice; the release was not withdrawn.' }
 }
 
-$published = @(Get-PublishedRelease | Sort-Object { [version]$_.tag_name.Substring(1) } -Descending)
-$latestTag = gh api "repos/$Repository/releases/latest" --jq .tag_name
-if ($LASTEXITCODE -ne 0) { throw 'Cannot discover the latest release.' }
-if (!$published.Count -or $published[0].tag_name -ne $latestTag) { throw 'The latest release is not the newest version; refusing to withdraw anything.' }
-$superseded = @($published | Select-Object -Skip 1)
+$published = @(Get-PublishedRelease | Sort-Object { [version]$_.tag_name.Substring(1) })
 $results = [Collections.Generic.List[object]]::new()
 $failures = [Collections.Generic.List[string]]::new()
-if ($superseded.Count -and !$GrypePath) {
+if ($published.Count -and !$GrypePath) {
     $GrypePath = (& "$PSScriptRoot\Install-ScanTools.ps1" -Name grype -OutputDirectory $output).path
 }
-foreach ($release in $superseded) {
+$scans = @(foreach ($release in $published) {
     $version = $release.tag_name.Substring(1)
     try {
         $directory = Join-Path $output $release.tag_name
         New-Item $directory -ItemType Directory -Force | Out-Null
         $release | ConvertTo-Json -Depth 20 | Set-Content "$directory\github-release.json"
-        $advisories = @(foreach ($rid in @('win-x64', 'win-arm64')) {
+        $advisories = @(@(foreach ($rid in @('win-x64', 'win-arm64')) {
             $sbom = Save-ReleaseAsset $release "PromptSaver-$version-$rid.cdx.json" $directory
             $vexName = "PromptSaver-$version-$rid.vex.json"
             $vexArguments = @()
@@ -89,10 +90,21 @@ foreach ($release in $superseded) {
                 if (!$severe.Count) { throw "Grype blocked $rid without a High or Critical match." }
                 $severe.id
             }
-        }) | Sort-Object -Unique
+        }) | Sort-Object -Unique)
+        [pscustomobject]@{ release = $release; version = $version; advisories = $advisories }
+    } catch {
+        $failures.Add("${version}: $($_.Exception.Message)")
+    }
+})
+# Oldest first, so GitHub never promotes an older vulnerable release to Latest.
+foreach ($scan in $scans) {
+    $release = $scan.release
+    $version = $scan.version
+    try {
         $action = 'kept'
-        if ($advisories) {
-            Publish-WithdrawalNotice $release $version $advisories $latestTag.Substring(1)
+        if ($scan.advisories.Count) {
+            $replacement = @($scans | Where-Object { !$_.advisories.Count -and [version]$_.version -gt [version]$version }) | Select-Object -Last 1
+            Publish-WithdrawalNotice $release $version $scan.advisories $replacement.version
             # GitHub may refuse to return an immutable release to draft; deleting it is then the only removal.
             $draft = gh api -X PATCH "repos/$Repository/releases/$($release.id)" -F draft=true --jq .draft
             $action = 'drafted'
@@ -103,13 +115,13 @@ foreach ($release in $superseded) {
             }
             if ($release.id -in @(Get-PublishedRelease).id) { throw 'Release is still published after withdrawal.' }
         }
-        $results.Add(@{ version = $version; action = $action; advisories = @($advisories) })
-        Write-Host "Prompt Saver ${version}: $action $($advisories -join ', ')"
+        $results.Add(@{ version = $version; action = $action; advisories = $scan.advisories })
+        Write-Host "Prompt Saver ${version}: $action $($scan.advisories -join ', ')"
     } catch {
         $failures.Add("${version}: $($_.Exception.Message)")
     }
 }
-@{ checkedUtc = [datetime]::UtcNow.ToString('o'); latest = $latestTag; releases = $results; failures = $failures } |
+@{ checkedUtc = [datetime]::UtcNow.ToString('o'); releases = $results; failures = $failures } |
     ConvertTo-Json -Depth 10 | Set-Content "$output\withdrawal.json"
 if ($failures.Count) { throw ($failures -join "`n") }
 # A clean run can end on Grype's expected nonzero status.

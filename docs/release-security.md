@@ -63,22 +63,38 @@ result. Never add ignore lists simply to turn a failed check green.
 
 ## Withdrawing vulnerable releases
 
-After both `Published payload` jobs pass on main, `Withdraw vulnerable superseded
-releases` runs `scripts/Remove-VulnerableReleases.ps1` over every published stable
-release older than the latest:
+After the `Published payload` jobs finish on main, whether or not they pass,
+`Withdraw vulnerable releases` runs `scripts/Remove-VulnerableReleases.ps1` over
+every published stable release, including the latest:
 
 1. Download its CycloneDX SBOMs, check GitHub's SHA-256 digests, and scan them with
    the current advisory database. A release's own published VEX is honored.
 2. With no high/critical match, keep the release.
 3. Otherwise open one public "Security notice" issue recording the advisories,
-   installer digests and replacement version, then return the release to draft. If
-   GitHub refuses that for an immutable release, delete the release. Its Git tag
+   installer digests and any newer clean version, then return the release to draft.
+   If GitHub refuses that for an immutable release, delete the release. Its Git tag
    and source stay; version numbers are never reused.
 
-The latest release is never withdrawn. Missing SBOMs, digest mismatches, feed
-errors and scanner errors fail the job without withdrawing that release. A retry
-reuses an existing bot-authored notice. `withdrawal-evidence` keeps each decision
-for 90 days.
+Releases are withdrawn oldest first, so GitHub never promotes an older vulnerable
+release to Latest. Missing SBOMs, digest mismatches, feed errors and scanner errors
+fail the job without withdrawing that release. A retry reuses an existing
+bot-authored notice. `withdrawal-evidence` keeps each decision for 90 days.
+
+### When a vulnerability has no fix
+
+A missing fix is not an exception. The vulnerable release is withdrawn even if that
+leaves nothing to download, and the candidate and release gates refuse to publish a
+new build that contains the component. While nothing is published the daily run
+passes, but the maintenance issue stays open. In order of preference:
+
+1. Update to a version outside the affected range, including an older clean one.
+2. Remove the component, or use one that Windows supplies and services. 1.0.3 did
+   this for SQLite.
+3. Replace the component.
+4. Wait for the fix with nothing published.
+
+Keeping the release up with a warning, a grace period and time-limited exceptions
+were rejected because each continues to distribute a known vulnerability.
 
 GitHub notifies people who watch the repository's Issues or Releases. The
 application has no update check, so it cannot reach other users.

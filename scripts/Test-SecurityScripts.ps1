@@ -182,12 +182,43 @@ function git {
             throw 'Maintenance issue must name only the blocking advisories.'
         }
     } "$PSScriptRoot\Sync-SecurityIssue.ps1" (Join-Path $testOutput 'evidence')
+    foreach ($case in @(
+        @{ unpublished = $true; expected = 'create' },
+        @{ unpublished = $false; expected = '' }
+    )) {
+        & {
+            param($Case, $Script, $Evidence)
+            New-Item $Evidence -ItemType Directory -Force | Out-Null
+            if ($Case.unpublished) { '{}' | Set-Content "$Evidence\no-release.json" }
+            $actions = [Collections.Generic.List[string]]::new()
+            function gh {
+                $global:LASTEXITCODE = 0
+                if ($args[1] -eq 'list') { '[]' } else { $actions.Add($args[1]) }
+            }
+            & $Script -Results '{"released":{"result":"success"}}' -EvidenceDirectory $Evidence
+            if (($actions -join ',') -ne $Case.expected) { throw 'The maintenance issue must stay open while nothing is published.' }
+        } $case "$PSScriptRoot\Sync-SecurityIssue.ps1" (Join-Path $testOutput "unpublished-$($case.unpublished)")
+    }
+    foreach ($case in @(@{ name = 'none-published'; exit = 0; pass = $true }, @{ name = 'github-error'; exit = 1; pass = $false })) {
+        & {
+            param($Case, $Script, $Output)
+            function gh {
+                if ($args[1] -notlike '*/releases') { throw 'Nothing to download.' }
+                $global:LASTEXITCODE = $Case.exit
+            }
+            $rejected = $false
+            try { & $Script -RuntimeIdentifier win-x64 -OutputDirectory $Output *> $null } catch { $rejected = $true; if ($Case.pass) { throw } }
+            if ($rejected -eq $Case.pass -or (Test-Path "$Output\no-release.json") -ne $Case.pass) { throw "Unsafe published-release discovery: $($Case.name)" }
+        } $case "$PSScriptRoot\Test-LatestRelease.ps1" (Join-Path $testOutput "latest-$($case.name)")
+    }
     $grypeFixture = Join-Path $testOutput 'grype-fixture.ps1'
     @'
-$severity = if ($env:FIXTURE_GRYPE_EXIT -eq '2') { 'High' } else { 'Low' }
+# FIXTURE_GRYPE_EXIT applies to 1.0.2; FIXTURE_GRYPE_LATEST_EXIT to the newer 1.0.10.
+$status = [int]$(if ($args[0] -like '*1.0.10*') { $env:FIXTURE_GRYPE_LATEST_EXIT } else { $env:FIXTURE_GRYPE_EXIT })
+$severity = if ($status -eq 2) { 'High' } else { 'Low' }
 @{ matches = @(@{ vulnerability = @{ id = 'CVE-2099-0001'; severity = $severity } }) } | ConvertTo-Json -Depth 5 |
     Set-Content $args[[array]::IndexOf($args, '--file') + 1]
-exit [int]$env:FIXTURE_GRYPE_EXIT
+exit $status
 '@ | Set-Content $grypeFixture
     foreach ($case in @(
         @{ name = 'vulnerable'; grype = 2; pass = $true; mutations = 'issue-create,draft' },
@@ -198,7 +229,9 @@ exit [int]$env:FIXTURE_GRYPE_EXIT
         @{ name = 'scanner-error'; grype = 1; pass = $false; mutations = '' },
         @{ name = 'missing-sbom'; grype = 2; pass = $false; mutations = '' },
         @{ name = 'changed-sbom'; grype = 2; pass = $false; mutations = '' },
-        @{ name = 'latest-not-newest'; grype = 2; pass = $false; mutations = '' },
+        @{ name = 'latest-unfixable'; grype = 0; latest = 2; pass = $true; mutations = 'issue-create,draft-latest' },
+        @{ name = 'all-unfixable'; grype = 2; latest = 2; pass = $true; mutations = 'issue-create,draft,issue-create,draft-latest' },
+        @{ name = 'latest-scan-error'; grype = 2; latest = 1; pass = $false; mutations = 'issue-create,draft' },
         @{ name = 'notice-failed'; grype = 2; pass = $false; mutations = 'issue-create' }
     )) {
         & {
@@ -206,7 +239,7 @@ exit [int]$env:FIXTURE_GRYPE_EXIT
             $sbomPath = "$Output-source.json"
             Set-Content $sbomPath 'fixture-sbom'
             $digest = if ($Case.name -eq 'changed-sbom') { "sha256:$('0' * 64)" } else { "sha256:$((Get-FileHash $sbomPath).Hash.ToLowerInvariant())" }
-            $state = @{ published = $true }
+            $state = @{ published = $true; latest = $true }
             $mutations = [Collections.Generic.List[string]]::new()
             $old = @{ id = 11; draft = $false; prerelease = $false; tag_name = 'v1.0.2'; assets = @(
                 foreach ($rid in @('win-x64', 'win-arm64')) {
@@ -214,16 +247,19 @@ exit [int]$env:FIXTURE_GRYPE_EXIT
                     @{ name = "PromptSaver-1.0.2-$rid.msi"; digest = $digest }
                 }
             ) }
-            $new = @{ id = 12; draft = $false; prerelease = $false; tag_name = 'v1.0.10'; assets = @() }
+            $new = @{ id = 12; draft = $false; prerelease = $false; tag_name = 'v1.0.10'; assets = @(
+                foreach ($rid in @('win-x64', 'win-arm64')) {
+                    @{ name = "PromptSaver-1.0.10-$rid.cdx.json"; digest = "sha256:$((Get-FileHash $sbomPath).Hash.ToLowerInvariant())" }
+                    @{ name = "PromptSaver-1.0.10-$rid.msi"; digest = $digest }
+                }
+            ) }
             function gh {
                 $global:LASTEXITCODE = 0
                 $line = $args -join ' '
                 if ($line -like 'api repos/fixture/repo/releases[?]per_page=100*') {
-                    $entries = @(if ($state.published) { $old }; $new)
+                    $entries = @(if ($state.published) { $old }; if ($state.latest) { $new })
                     "[$(ConvertTo-Json -InputObject $entries -Depth 10)]"
-                } elseif ($line -like 'api repos/fixture/repo/releases/latest*') {
-                    if ($Case.name -eq 'latest-not-newest') { 'v1.0.2' } else { 'v1.0.10' }
-                } elseif ($line -like 'release download v1.0.2 *') {
+                } elseif ($line -like 'release download v1.0.*') {
                     $name = $args[[array]::IndexOf($args, '--pattern') + 1]
                     Copy-Item $sbomPath (Join-Path $args[[array]::IndexOf($args, '--dir') + 1] $name)
                 } elseif ($line -like 'issue list *') {
@@ -235,11 +271,15 @@ exit [int]$env:FIXTURE_GRYPE_EXIT
                     } else { '[]' }
                 } elseif ($line -like 'issue create *') {
                     $mutations.Add('issue-create')
-                    if ($line -notmatch 'CVE-2099-0001' -or $line -notmatch 'v1\.0\.10' -or $line -notmatch 'win-arm64\.msi') { throw 'Incomplete security notice.' }
+                    $advice = if ($Case.latest) { 'no fixed version is available yet' } else { 'releases/tag/v1\.0\.10' }
+                    if ($line -notmatch 'CVE-2099-0001' -or $line -notmatch $advice -or $line -notmatch 'win-arm64\.msi') { throw 'Incomplete security notice.' }
                     if ($Case.name -eq 'notice-failed') { $global:LASTEXITCODE = 1 }
                 } elseif ($line -like 'api -X PATCH repos/fixture/repo/releases/11 *') {
                     $mutations.Add('draft')
                     if ($Case.name -eq 'draft-refused') { $global:LASTEXITCODE = 1 } else { $state.published = $false; 'true' }
+                } elseif ($line -like 'api -X PATCH repos/fixture/repo/releases/12 *') {
+                    $mutations.Add('draft-latest')
+                    $state.latest = $false; 'true'
                 } elseif ($line -eq 'api -X DELETE repos/fixture/repo/releases/11') {
                     $mutations.Add('delete')
                     $state.published = $false
@@ -247,12 +287,13 @@ exit [int]$env:FIXTURE_GRYPE_EXIT
             }
             $savedExit = $env:FIXTURE_GRYPE_EXIT
             $env:FIXTURE_GRYPE_EXIT = $Case.grype
+            $env:FIXTURE_GRYPE_LATEST_EXIT = [int]$Case.latest
             $rejected = $false
             try { & $Script -Repository 'fixture/repo' -OutputDirectory $Output -GrypePath $Grype *> $null }
             catch {
                 $rejected = $true
                 if ($Case.pass) { throw }
-            } finally { $env:FIXTURE_GRYPE_EXIT = $savedExit }
+            } finally { $env:FIXTURE_GRYPE_EXIT = $savedExit; $env:FIXTURE_GRYPE_LATEST_EXIT = $null }
             if (!$Case.pass -and !$rejected) { throw "Withdrawal error was hidden: $($Case.name)" }
             if (($mutations -join ',') -ne $Case.mutations) { throw "Unexpected withdrawal actions for $($Case.name): $($mutations -join ',')" }
         } $case "$PSScriptRoot\Remove-VulnerableReleases.ps1" $grypeFixture (Join-Path $testOutput "withdrawal-$($case.name)")

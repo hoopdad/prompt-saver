@@ -6,6 +6,13 @@ param(
 $ErrorActionPreference = 'Stop'
 $output = [IO.Path]::GetFullPath($OutputDirectory)
 New-Item $output -ItemType Directory -Force | Out-Null
+$publishedTags = @(gh api "repos/$env:GH_REPO/releases" --paginate --jq '.[]|select(.draft==false and .prerelease==false)|.tag_name')
+if ($LASTEXITCODE -ne 0) { throw 'Cannot list published releases.' }
+if (!$publishedTags.Count) {
+    @{ checkedUtc = [datetime]::UtcNow.ToString('o'); published = 0 } | ConvertTo-Json | Set-Content "$output\no-release.json"
+    Write-Host 'No release is published, so no installer is being distributed.'
+    return
+}
 $releaseJson = gh api "repos/$env:GH_REPO/releases/latest"
 if ($LASTEXITCODE -ne 0) { throw 'Cannot discover latest supported published release.' }
 $releaseJson | Set-Content "$output\github-release.json"
