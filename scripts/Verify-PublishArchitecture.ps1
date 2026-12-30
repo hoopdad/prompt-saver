@@ -9,8 +9,7 @@ param(
 )
 
 $expectedFiles = @(
-    "PromptSaver.Desktop.exe",
-    "e_sqlite3.dll"
+    "PromptSaver.Desktop.exe"
 )
 
 $expectedMachine = switch ($RuntimeIdentifier) {

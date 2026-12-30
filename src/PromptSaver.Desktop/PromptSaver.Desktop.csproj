@@ -4,11 +4,13 @@
     <UseWPF>true</UseWPF>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Resources\AppIcon.ico</ApplicationIcon>
-    <VersionPrefix>1.0.2</VersionPrefix>
+    <VersionPrefix>1.0.3</VersionPrefix>
     <PublishSingleFile>false</PublishSingleFile>
     <PublishTrimmed>false</PublishTrimmed>
     <PublishReadyToRun>true</PublishReadyToRun>
     <SelfContained Condition="'$(SelfContained)' == ''">true</SelfContained>
+    <!-- Self-contained projects otherwise inherit the host RID, so Dependabot on Linux would lock linux-x64. -->
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and !$(NETCoreSdkRuntimeIdentifier.StartsWith('win'))">win-x64</RuntimeIdentifier>
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
   </PropertyGroup>

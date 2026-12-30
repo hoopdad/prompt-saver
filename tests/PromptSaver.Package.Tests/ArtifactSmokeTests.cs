@@ -23,7 +23,9 @@ public sealed class ArtifactSmokeTests
         ArtifactSet artifacts = ArtifactSet.Require(rid);
 
         Assert.Equal(expectedMachine, PortableExecutable.ReadMachine(artifacts.Executable));
-        Assert.Equal(expectedMachine, PortableExecutable.ReadMachine(artifacts.NativeSqlite));
+        Assert.DoesNotContain(
+            Directory.EnumerateFiles(Path.GetDirectoryName(artifacts.Executable)!, "*.dll", SearchOption.AllDirectories),
+            path => Path.GetFileName(path) is "e_sqlite3.dll" or "winsqlite3.dll" or "sqlite3.dll");
     }
 
     [Theory]
@@ -159,7 +161,6 @@ public sealed class ArtifactSmokeTests
     private sealed record ArtifactSet(
         string Executable,
         string ManagedDesktopAssembly,
-        string NativeSqlite,
         string Installer)
     {
         public static ArtifactSet Require(string rid)
@@ -180,14 +181,12 @@ public sealed class ArtifactSmokeTests
             var artifacts = new ArtifactSet(
                 Path.Combine(publishDirectory, "PromptSaver.Desktop.exe"),
                 Path.Combine(publishDirectory, "PromptSaver.Desktop.dll"),
-                Path.Combine(publishDirectory, "e_sqlite3.dll"),
                 installer);
 
             foreach (string path in new[]
                      {
                          artifacts.Executable,
                          artifacts.ManagedDesktopAssembly,
-                         artifacts.NativeSqlite,
                          artifacts.Installer,
                      })
             {

@@ -1,5 +1,8 @@
 [CmdletBinding()]
-param([Parameter(Mandatory)][string] $Results)
+param(
+    [Parameter(Mandatory)][string] $Results,
+    [string] $EvidenceDirectory
+)
 $ErrorActionPreference = 'Stop'
 $checks = $Results | ConvertFrom-Json
 $failed = @($checks.PSObject.Properties | Where-Object { $_.Value.result -ne 'success' } | ForEach-Object Name)
@@ -11,7 +14,23 @@ $issue = @($issues | Where-Object {
     $_.author.login -in @('app/github-actions', 'github-actions[bot]')
 } | Select-Object -First 1)
 $url = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
-$body = "Latest check: $url`nFailing/incomplete checks: $($failed -join ', '). Review retained evidence. Unavailable feeds are failures, not clean scans. No release bytes were changed."
+$findings = @(if ($EvidenceDirectory -and (Test-Path -LiteralPath $EvidenceDirectory)) {
+    Get-ChildItem $EvidenceDirectory -Recurse -File -Filter grype.json | ForEach-Object {
+        foreach ($match in (Get-Content $_.FullName -Raw | ConvertFrom-Json).matches) {
+            if ($match.vulnerability.severity -notin @('High', 'Critical')) { continue }
+            $versions = $match.vulnerability.fix.versions
+            $fix = if ($versions) { "fixed in $($versions -join ', ')" } else { 'no fixed version listed' }
+            "- $($match.vulnerability.id) ($($match.vulnerability.severity)): $($match.artifact.name) $($match.artifact.version), $fix"
+        }
+    }
+}) | Sort-Object -Unique
+$body = @(
+    "Latest check: $url"
+    "Failing/incomplete checks: $($failed -join ', '). Unavailable feeds are failures, not clean scans."
+    if ($findings) { ''; 'High/Critical findings in the latest published release:'; $findings }
+    ''
+    'For a dependency or runtime finding: merge the fix, raise `VersionPrefix`, then run **Protected Windows Release**. Older vulnerable releases are withdrawn on the next check that passes.'
+) -join "`n"
 if ($failed.Count) {
     if ($issue.Count) {
         if ($issue[0].state -eq 'CLOSED') {

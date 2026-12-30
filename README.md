@@ -10,30 +10,31 @@ enrichment.
 
 Download the MSI for your processor from the
 [latest completed release](https://github.com/hoopdad/prompt-saver/releases/latest).
-Version **1.0.2** includes the 1.0.1 security servicing updates and opens a
-prompt when you double-click its row in the Library. Do not install 1.0.0: its
-bundled runtime and SQLite have known high/critical advisories. If the latest
-release is not yet available, wait rather than using the old 1.0.0 installers.
+Version **1.0.3** no longer ships its own copy of SQLite. It uses the one built
+into Windows, so SQLite security fixes arrive through Windows Update. Versions
+1.0.0 to 1.0.2 contain components with known high/critical advisories; do not
+install them.
 
 | Windows processor | Installer |
 | --- | --- |
-| Intel or AMD (x64) | `PromptSaver-1.0.2-win-x64.msi` |
-| ARM64 (including Snapdragon) | `PromptSaver-1.0.2-win-arm64.msi` |
+| Intel or AMD (x64) | `PromptSaver-1.0.3-win-x64.msi` |
+| ARM64 (including Snapdragon) | `PromptSaver-1.0.3-win-arm64.msi` |
 
 Find your processor under **Settings > System > About > System type**.
-Windows 10 or later is required; no separate .NET installation is needed.
+Windows 11, or Windows 10 22H2 with current updates, is required; no separate
+.NET installation is needed. Keep Windows updated: it supplies SQLite.
 Close Prompt Saver, double-click the matching MSI, and approve the Windows
 administrator prompt if you choose to install. Launch **Prompt Saver** from
 the Start menu afterward.
 
-**The 1.0.2 installers are unsigned.** Windows may display an unknown-publisher
+**The 1.0.3 installers are unsigned.** Windows may display an unknown-publisher
 or SmartScreen warning. There is no verified publisher identity; do not bypass
 a security warning unless your organization's policy allows installation and
 you trust the release source. SHA-256 checksums and per-architecture SPDX file
 manifests are attached to the release. To check a download:
 
 ```powershell
-Get-FileHash .\PromptSaver-1.0.2-win-arm64.msi -Algorithm SHA256
+Get-FileHash .\PromptSaver-1.0.3-win-arm64.msi -Algorithm SHA256
 ```
 
 Compare the hash with the corresponding entry in the downloaded
@@ -49,11 +50,20 @@ architecture, uninstall the old package first. Uninstall through Windows
 provider credentials. Remove provider keys in the application's Settings
 before uninstalling if you no longer want them stored.
 
+### Get update and security notices
+
+Prompt Saver does not check for updates itself. To be emailed or notified by
+GitHub, sign in, open this repository, choose **Watch > Custom**, and select
+**Issues** and **Releases**. When an old version is found to contain a known
+high/critical vulnerability, its download is withdrawn and a "Security notice"
+issue names the replacement. Installed copies keep working, but should be
+updated.
+
 ## Use the application
 
 Requirements:
 
-- Windows 10 or later on x64 or ARM64.
+- Windows 11, or Windows 10 22H2 with current updates, on x64 or ARM64.
 - The .NET SDK is needed only when building from source. Published builds are
   self-contained.
 
@@ -138,7 +148,8 @@ Include both Windows packages and package validation when needed:
 
 GitHub Actions runs CI, native x64/ARM64 package candidates, CodeQL, and
 dependency/published-payload audits on PRs and main. Daily maintenance checks
-the supported published release as well as current source. Candidates do not
+the supported published release as well as current source, and withdraws older
+releases that have known high/critical vulnerabilities. Candidates do not
 require signing credentials or publish public installers. Public publication
 is restricted to reviewed main and owner approval, defaults to clearly labeled
 unsigned assets, and optionally uses real signing credentials; 1.0.0
@@ -159,7 +170,7 @@ Architecture and product decisions are documented in `docs/system-design.md`,
 unsigned local MSIs, checksums, SPDX manifests, and run package validation with:
 
 ```powershell
-.\scripts\Build-WindowsPackages.ps1 -RuntimeIdentifier all -Version 1.0.2
+.\scripts\Build-WindowsPackages.ps1 -RuntimeIdentifier all -Version 1.0.3
 ```
 
 The installers never modify `PATH` or remove

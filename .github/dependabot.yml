@@ -8,7 +8,17 @@ updates:
     open-pull-requests-limit: 5
     groups:
       dotnet-servicing:
-        patterns: ["Microsoft.Extensions.*", "Microsoft.Data.Sqlite"]
+        patterns: ["Microsoft.Extensions.*", "Microsoft.Data.Sqlite.Core", "SQLitePCLRaw.*"]
+      test-tools:
+        patterns: ["Microsoft.NET.Test.Sdk", "xunit*", "coverlet.collector"]
+    ignore:
+      # Stay on the .NET 10 servicing line; a major version change is a deliberate migration.
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Data.Sqlite.Core"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "SQLitePCLRaw.*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

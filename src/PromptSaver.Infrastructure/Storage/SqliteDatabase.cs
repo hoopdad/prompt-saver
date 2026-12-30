@@ -5,12 +5,18 @@ using Microsoft.Data.Sqlite;
 using PromptSaver.Application;
 using PromptSaver.Application.Ports;
 using PromptSaver.Domain.Entities;
+using SQLitePCL;
 
 namespace PromptSaver.Infrastructure.Storage;
 
 public sealed class SqliteConnectionFactory
 {
+    // STRICT tables require SQLite 3.37.
+    private static readonly Version MinimumSqliteVersion = new(3, 37, 0);
     private readonly IDataRootResolver _dataRootResolver;
+
+    // SQLite is supplied and serviced by Windows; the app does not ship a native copy.
+    static SqliteConnectionFactory() => raw.SetProvider(new SQLite3Provider_winsqlite3());
 
     public SqliteConnectionFactory(IDataRootResolver dataRootResolver)
     {
@@ -19,6 +25,18 @@ public sealed class SqliteConnectionFactory
     }
 
     public string DatabasePath => _dataRootResolver.Resolve().Database;
+
+    internal static AppError? CheckSqliteVersion() =>
+        CheckSqliteVersion(raw.sqlite3_libversion().utf8_to_string());
+
+    internal static AppError? CheckSqliteVersion(string version) =>
+        Version.TryParse(version, out Version? parsed) && parsed >= MinimumSqliteVersion
+            ? null
+            : new AppError(
+                AppErrorCode.PersistenceUnavailable,
+                "storage.windows_sqlite_unsupported",
+                $"Prompt Saver needs the SQLite component of Windows at version {MinimumSqliteVersion} or later, " +
+                $"but this PC has {version}. Install the latest Windows updates, then start Prompt Saver again.");
 
     public async Task<SqliteConnection> OpenAsync(CancellationToken cancellationToken)
     {
@@ -253,6 +271,11 @@ public sealed class SqliteMigrationRunner
     {
         try
         {
+            if (SqliteConnectionFactory.CheckSqliteVersion() is { } unsupported)
+            {
+                return AppResult.Failure(unsupported);
+            }
+
             CancellationToken cancellationToken = CancellationToken.None;
             await using SqliteConnection connection =
                 await _connectionFactory.OpenAsync(cancellationToken);
