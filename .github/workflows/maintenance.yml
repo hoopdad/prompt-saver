@@ -1,0 +1,218 @@
+name: Automatic maintenance
+
+# Repository owner's standing authorization: see docs/release-security.md, "Automatic maintenance".
+on:
+  workflow_run:
+    workflows: [Security maintenance]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Publish a new version even if the current one is published
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: automatic-maintenance
+  cancel-in-progress: false
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  prepare:
+    name: Prepare update
+    if: >-
+      github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: release-maintenance
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: write
+    outputs:
+      changed: ${{ steps.update.outputs.changed }}
+      number: ${{ steps.update.outputs.number }}
+      head: ${{ steps.update.outputs.head }}
+      version: ${{ steps.update.outputs.version }}
+      passed: ${{ steps.checks.outputs.passed }}
+      redesign: ${{ steps.checks.outputs.redesign }}
+    steps:
+      - name: Keep the schedules enabled
+        run: |
+          # GitHub disables schedules in public repositories after 60 days without activity.
+          gh workflow enable security.yml
+          gh workflow enable maintenance.yml
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          ssh-key: ${{ secrets.MAINTENANCE_DEPLOY_KEY }}
+      - name: Collect updates and open the pull request
+        id: update
+        shell: pwsh
+        env:
+          FORCE_RELEASE: ${{ inputs.release }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          ./scripts/New-MaintenanceUpdate.ps1 -ForceRelease:($env:FORCE_RELEASE -eq 'true')
+      - name: Wait for required checks
+        id: checks
+        if: steps.update.outputs.changed == 'true'
+        shell: pwsh
+        env:
+          HEAD: ${{ steps.update.outputs.head }}
+          NUMBER: ${{ steps.update.outputs.number }}
+        run: |
+          git switch --quiet --detach origin/main
+          ./scripts/Wait-MaintenanceChecks.ps1 -Head $env:HEAD -Number $env:NUMBER
+      - name: Record the redesign attempt
+        if: steps.checks.outputs.redesign == 'true' && steps.update.outputs.version != ''
+        env:
+          NUMBER: ${{ steps.update.outputs.number }}
+        run: gh pr comment "$NUMBER" --body-file evidence/marker.txt
+      - if: steps.checks.outputs.redesign == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: redesign-findings
+          path: evidence/findings.txt
+          if-no-files-found: error
+          retention-days: 30
+
+  redesign:
+    name: Redesign around the vulnerability
+    needs: prepare
+    if: needs.prepare.outputs.redesign == 'true' && needs.prepare.outputs.version != ''
+    runs-on: windows-latest
+    timeout-minutes: 120
+    # The AI job can only read the repository; a separate job validates and pushes its patch.
+    permissions:
+      contents: read
+      copilot-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.head }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: redesign-findings
+          path: ${{ runner.temp }}/findings
+      - name: Write a patch with Copilot
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          HEAD: ${{ needs.prepare.outputs.head }}
+        run: |
+          npm install --global @github/copilot
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot install Copilot CLI.' }
+          $findings = Get-Content "$env:RUNNER_TEMP\findings\findings.txt" -Raw
+          $prompt = (Get-Content .\.github\prompts\redesign.md -Raw).Replace('{{findings}}', $findings)
+          copilot -p $prompt --allow-all-tools
+          if ($LASTEXITCODE -ne 0) { throw 'Copilot did not finish the redesign.' }
+          git add --all
+          git diff --cached --binary "--output=$env:RUNNER_TEMP\redesign.patch" $env:HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot save the redesign.' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: redesign-patch
+          path: ${{ runner.temp }}/redesign.patch
+          if-no-files-found: error
+          retention-days: 90
+
+  revise:
+    name: Check the redesign
+    needs: [prepare, redesign]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: release-maintenance
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      head: ${{ steps.push.outputs.head }}
+      passed: ${{ steps.checks.outputs.passed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.head }}
+          fetch-depth: 0
+          ssh-key: ${{ secrets.MAINTENANCE_DEPLOY_KEY }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: redesign-patch
+          path: ${{ runner.temp }}
+      - name: Validate and push the patch
+        id: push
+        shell: pwsh
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          ./scripts/Add-MaintenanceRedesign.ps1 -PatchPath "$env:RUNNER_TEMP/redesign.patch"
+          git push --quiet origin HEAD:refs/heads/automation/maintenance
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot push the redesign.' }
+          "head=$(git rev-parse HEAD)" | Add-Content $env:GITHUB_OUTPUT
+      - name: Wait for required checks
+        id: checks
+        shell: pwsh
+        env:
+          HEAD: ${{ steps.push.outputs.head }}
+          NUMBER: ${{ needs.prepare.outputs.number }}
+        run: ./scripts/Wait-MaintenanceChecks.ps1 -Head $env:HEAD -Number $env:NUMBER
+
+  publish:
+    name: Merge and release
+    needs: [prepare, revise]
+    if: >-
+      !cancelled() && needs.prepare.result == 'success' &&
+      (needs.prepare.outputs.passed == 'true' || needs.revise.outputs.passed == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    permissions:
+      actions: write
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - shell: pwsh
+        env:
+          NUMBER: ${{ needs.prepare.outputs.number }}
+          HEAD: ${{ needs.revise.outputs.head || needs.prepare.outputs.head }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: ./scripts/Publish-MaintenanceUpdate.ps1 -Number $env:NUMBER -Head $env:HEAD -Version $env:VERSION
+
+  alert:
+    name: Tell the owner automation is stuck
+    needs: [prepare, redesign, revise, publish]
+    if: >-
+      !cancelled() && (contains(needs.*.result, 'failure') ||
+      (needs.prepare.outputs.changed == 'true' && needs.publish.result != 'success'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - env:
+          OWNER: ${{ github.repository_owner }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title='Security maintenance requires attention'
+          body="@$OWNER Automatic maintenance could not finish: $RUN. It tries again after the next daily check. Vulnerable releases stay withdrawn."
+          number=$(gh issue list --app github-actions --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then gh issue comment "$number" --body "$body"; else gh issue create --title "$title" --body "$body"; fi

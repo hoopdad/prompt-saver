@@ -10,8 +10,8 @@ enrichment.
 
 Download the MSI for your processor from the
 [latest completed release](https://github.com/hoopdad/prompt-saver/releases/latest).
-Version **1.0.3** no longer ships its own copy of SQLite. It uses the one built
-into Windows, so SQLite security fixes arrive through Windows Update. Versions
+Since **1.0.3**, Prompt Saver uses the SQLite built into Windows instead of its
+own copy, so SQLite security fixes arrive through Windows Update. Versions
 1.0.0 to 1.0.2 contain components with known high/critical advisories; do not
 install them.
 

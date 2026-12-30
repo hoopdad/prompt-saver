@@ -6,8 +6,8 @@ PRs and main run `CI / build-and-test`, `Windows candidate / Native candidate
 (win-x64)` and `(win-arm64)`, plus `Security maintenance / Source dependency
 audit` and `CSharp CodeQL`. Both `Published payload` jobs run daily or on manual
 security dispatch, not on every PR/main push. Administrators own
-required-check rules, immutable releases and the protected `release-signing`
-environment; workflows do not change repository settings.
+required-check rules, immutable releases and the main-only `release-signing` and
+`release-maintenance` environments; workflows do not change these settings.
 
 Candidates run on `windows-latest` x64 and `windows-11-arm` ARM64, using the
 existing Microsoft Testing Platform, locked restore, format/build/tests and
@@ -85,7 +85,8 @@ bot-authored notice. `withdrawal-evidence` keeps each decision for 90 days.
 A missing fix is not an exception. The vulnerable release is withdrawn even if that
 leaves nothing to download, and the candidate and release gates refuse to publish a
 new build that contains the component. While nothing is published the daily run
-passes, but the maintenance issue stays open. In order of preference:
+passes, but the maintenance issue stays open, and automatic maintenance tries to
+redesign around the component. In order of preference:
 
 1. Update to a version outside the affected range, including an older clean one.
 2. Remove the component, or use one that Windows supplies and services. 1.0.3 did
@@ -99,12 +100,55 @@ were rejected because each continues to distribute a known vulnerability.
 GitHub notifies people who watch the repository's Issues or Releases. The
 application has no update check, so it cannot reach other users.
 
-## Public release procedure
+## Automatic maintenance
+
+The owner permanently authorized automated rebuilds, redesign around
+vulnerabilities with no fix, removal of vulnerable releases and publication on
+2026-12-30. No step needs a person or a particular computer.
+
+`.github/workflows/maintenance.yml` starts after each daily security run on main:
+
+1. If main's `VersionPrefix` has no published release, for example because the
+   daily run just withdrew it, prepare the next unused version. Rebuilding also
+   picks up the latest .NET 10 servicing runtime.
+2. Merge open Dependabot updates that passed every required check into
+   `automation/maintenance`. For a new version, updates only need
+   `build-and-test`, because one update alone may not clear the payload gate.
+3. Open one pull request and wait for main's required checks. They judge the
+   combined result; there is no bypass.
+4. If a high/critical finding still blocks a new version, Copilot CLI writes a
+   redesign from `.github/prompts/redesign.md`. That job can only read the
+   repository. A separate job rejects a patch that touches workflows, scripts or
+   build settings, suppresses a check, or removes tests. The required checks then
+   run again. Copilot tries the same findings at most three times.
+5. Merge the exact checked commit, run **Protected Windows Release** unsigned,
+   comment on and close notices that said no fix was available, and start a final
+   security run.
+
+Accepted risk: a redesign is merged and published after automated checks only, so
+nobody reviews AI-written code first. To review them again, add a required reviewer
+to the `release-signing` environment.
+
+If a step fails, a comment on the maintenance issue mentions the owner and the next
+daily run tries again. Causes that need a person include three failed redesigns,
+an expired or removed deploy key, and an exhausted Copilot allowance.
+
+The `release-maintenance` environment holds `MAINTENANCE_DEPLOY_KEY`, a write deploy
+key for this repository only. It exists because GitHub holds the checks of pull
+requests pushed with the workflow token. Main's rules still apply to it. To replace
+it, add a new write deploy key and update that environment secret.
+
+To publish without waiting for a finding, run **Automatic maintenance** with
+`release` selected.
+
+## Manual release procedure
+
+Use this for feature releases and signed releases.
 
 1. Update `VersionPrefix`, package/library locks and related release notes in a
    reviewed PR. Merge through main's required checks.
-2. Both release modes use the owner-approved, main-only `release-signing`
-   environment. Unsigned publication is explicitly allowed and is the manual
+2. Both release modes use the main-only `release-signing` environment, which has
+   no required reviewer. Unsigned publication is explicitly allowed and is the manual
    default; the title and notes must warn that publisher identity is unverified.
    To request signing, administrators must provision a real code-signing
    certificate/password. Missing/invalid signing material fails closed when

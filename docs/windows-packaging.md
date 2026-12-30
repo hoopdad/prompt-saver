@@ -125,7 +125,8 @@ where policy permits.
 The workflow signs published PE files, rebuilds the MSIs from signed inputs,
 signs and verifies each MSI, regenerates checksums/SBOMs, runs package tests,
 and prepares complete draft assets before one immutable publication.
-Dispatch on reviewed main only; tag pushes no longer publish.
+Dispatch on main only; tag pushes do not publish. Automatic maintenance also
+dispatches it, unsigned.
 No certificate material is written to the repository. See
 [release security maintenance](release-security.md) for native candidate,
 component/runtime monitoring, final-byte provenance and publication gates.

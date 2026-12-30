@@ -22,13 +22,16 @@ Microsoft releases it and the PC installs it.
 
 Any published release with a known high/critical vulnerability, including the
 latest, is withdrawn automatically by the next daily check. This applies even when
-no fix exists, so there may be no download until a clean version is released. A
+no fix exists, so there may be no download until a clean version is released.
+Automatic maintenance then rebuilds, updates or redesigns the application and
+publishes a new version once every check passes. That can include AI-written changes
+that no person reviewed. A
 public "Security notice" issue names the affected version, advisories and any
 replacement. Watch this repository's **Issues** and **Releases** to be notified.
 There is no in-app update check.
 
 Version 1.0.0 was published unsigned. Checksums are integrity evidence, not
-publisher authentication. Owner-approved public releases may be explicitly
+publisher authentication. Public releases may be explicitly
 unsigned (the manual default) or timestamped Authenticode-signed. Build/CVE
 gates, final-byte provenance and repository-enforced immutable releases apply
 to both. Requested signing fails closed and never downgrades automatically.

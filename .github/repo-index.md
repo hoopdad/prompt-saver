@@ -70,9 +70,12 @@
   `scripts/Sign-WindowsArtifacts.ps1`,
   `tests/PromptSaver.Package.Tests`
 - Local routine CI entry point, PR/main CI, native unsigned candidates and protected
-  main-only owner-approved unsigned/optional signed release:
+  main-only unsigned/optional signed release:
   `scripts/Invoke-LocalCi.ps1`, `.github/workflows/ci.yml`,
   `.github/workflows/{candidate-windows,release-windows}.yml`
+- Automatic updates, versioning, AI redesign, merge and release:
+  `.github/workflows/maintenance.yml`, `.github/prompts/redesign.md`,
+  `scripts/{New-MaintenanceUpdate,Wait-MaintenanceChecks,Add-MaintenanceRedesign,Publish-MaintenanceUpdate}.ps1`
 - Daily source and published-payload security, withdrawal of vulnerable
   releases with public notices, CodeQL, weekly updates, runtime support policy
   and component inventory:
@@ -197,7 +200,7 @@ user data root.
 - Prepare a release: set `src/PromptSaver.Desktop/PromptSaver.Desktop.csproj`
   `VersionPrefix` in reviewed main, run
   `scripts/Invoke-LocalCi.ps1 -IncludePackages -RuntimeIdentifier all`, and
-  follow `docs/release-security.md` for owner-approved publication of exactly
+  follow `docs/release-security.md` for publication of exactly
   the version's MSIs, SPDX/CycloneDX manifests, component inventories,
   release record and checksums with final-byte provenance. Unsigned is an
   explicit labeled mode; requested signing never downgrades.
@@ -232,6 +235,8 @@ architectures without accepting new terms; see `docs/windows-packaging.md`.
 
 ## Freshness
 
+- Automatic maintenance based on `22758b3`: added the workflow, prompt and four
+  scripts above; no files removed.
 - Release 1.0.3 Windows SQLite and vulnerable-release withdrawal based on
   `a218a04`: added `scripts/{Install-ScanTools,Remove-VulnerableReleases}.ps1`,
   deleted `scripts/New-SqliteVex.ps1`. `SqliteConnectionFactory` selects

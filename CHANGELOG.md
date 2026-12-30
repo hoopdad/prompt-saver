@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Security updates, rebuilds, redesigns and releases are now automatic.
+
 ## 1.0.3 - SQLite from Windows
 
 - Uses the SQLite built into Windows (`winsqlite3.dll`) instead of shipping a
