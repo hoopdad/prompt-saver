@@ -109,7 +109,7 @@ Set it up once from a normal PowerShell session, using reviewed source on main:
 This copies the script to `%LOCALAPPDATA%\Programs\Prompt Saver Updater` and adds a
 **Prompt Saver Updater** scheduled task, which runs as you, without elevation, daily
 at 09:00 or as soon as possible after a missed run. You must be signed in. It upgrades an existing per-user installation only: a newer version, the same
-architecture, and an installer that matches the checksum GitHub publishes. It waits
+architecture, and an installer that matches the checksum published with the release. It waits
 for the next run while Prompt Saver is open. Withdrawn releases are never installed.
 Results are in `update.log` in that folder, and a failed update also shows a Windows
 notification.
