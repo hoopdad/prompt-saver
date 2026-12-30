@@ -28,8 +28,8 @@ licensing terms must never be accepted automatically.
 
 Hosted ICE validation exposed legacy authoring defects hidden by local
 non-elevated validation. Non-advertised shortcut components now use HKCU
-keypaths as ICE requires; product registration and binary installation remain
-per-machine and the desktop shortcut remains optional. Cross-architecture
+keypaths as ICE requires; the desktop shortcut remains optional. Product
+registration and binaries are per-user from 1.0.5 and were per-machine before. Cross-architecture
 detection has no artificial upper version bound. ICE checks stay enabled.
 
 The actual bundled NETCore and WindowsDesktop runtime pack identities come from

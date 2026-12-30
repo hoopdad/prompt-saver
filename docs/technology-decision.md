@@ -256,8 +256,8 @@ dotnet build .\packaging\wix\PromptSaver.Installer\PromptSaver.Installer.wixproj
 
 Rules:
 
-- Package scope is per-machine and binaries install under
-  `ProgramFiles64Folder`.
+- Package scope is per-user from 1.0.5, so updates need no elevation. Binaries install
+  under `%LOCALAPPDATA%\Programs`. Earlier versions were per-machine.
 - x64 and ARM64 have separate product/package identities and artifact names.
 - Both embed one stable release-family identifier for tracking. They use
   separate architecture UpgradeCodes so same-architecture major upgrades work

@@ -34,7 +34,7 @@ if ($tag -ne "v$Version") { throw "Latest is $tag, not v$Version." }
 $notices = Invoke-Gh 'Cannot list security notices.' @('issue', 'list', '--repo', $Repository, '--state', 'open', '--limit', '100', '--app', 'github-actions', '--search', '"Security notice: Prompt Saver" in:title', '--json', 'number,title,body')
 foreach ($notice in @($notices | ConvertFrom-Json)) {
     if ($notice.title -notmatch '^Security notice: Prompt Saver \d+\.\d+\.\d+ has been withdrawn$' -or $notice.body -notmatch 'no fixed version is available yet') { continue }
-    $comment = "A fixed version is available: install [Prompt Saver $Version](https://github.com/$Repository/releases/tag/v$Version) over your current version. Your prompts and settings are kept."
+    $comment = "A fixed version is available: install [Prompt Saver $Version](https://github.com/$Repository/releases/tag/v$Version). If you have 1.0.4 or older, uninstall it first; otherwise install over your current version. Your prompts and settings are kept."
     Invoke-Gh "Cannot update notice $($notice.number)." @('issue', 'close', $notice.number, '--repo', $Repository, '--comment', $comment) | Out-Host
 }
 Invoke-Gh 'Cannot start the final security check.' @('workflow', 'run', 'security.yml', '--repo', $Repository, '--ref', 'main') | Out-Host

@@ -5,7 +5,7 @@
     Version="$(var.ProductVersion)"
     ProductCode="$(var.ProductCode)"
     UpgradeCode="$(var.UpgradeCode)"
-    Scope="perMachine"
+    Scope="perUser"
     InstallerVersion="500"
     Compressed="yes">
     <SummaryInformation
@@ -24,6 +24,13 @@
         OnlyDetect="yes"
         Property="OTHERARCHITECTUREFOUND" />
     </Upgrade>
+    <!-- Together these redirect ProgramFiles64Folder to %LOCALAPPDATA%\Programs, so no elevation is needed. -->
+    <Property Id="ALLUSERS" Value="2" />
+    <Property Id="MSIINSTALLPERUSER" Value="1" />
+    <!-- Versions up to 1.0.4 installed for all users. Windows Installer cannot upgrade across that boundary. -->
+    <Property Id="MACHINEINSTALLFOUND">
+      <RegistrySearch Id="MachineInstallSearch" Root="HKLM" Key="Software\PromptSaver\Installer" Name="Version" Type="raw" Bitness="always64" />
+    </Property>
     <Property Id="ARPCONTACT" Value="https://github.com/hoopdad/prompt-saver/issues" />
     <Property Id="ARPHELPLINK" Value="https://github.com/hoopdad/prompt-saver/issues" />
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/hoopdad/prompt-saver" />
@@ -33,6 +40,9 @@
     <Launch
       Condition="Installed OR NOT OTHERARCHITECTUREFOUND"
       Message="A different architecture of Prompt Saver is installed. Uninstall it before installing this package. Your data in %LOCALAPPDATA%\PromptSaver will be retained." />
+    <Launch
+      Condition="Installed OR NOT MACHINEINSTALLFOUND"
+      Message="An older Prompt Saver is installed for all users. Uninstall it in Settings &gt; Apps, then run this installer again. Your prompts and settings will be retained." />
     <Feature Id="MainFeature" Title="Prompt Saver" Level="1">
       <ComponentGroupRef Id="PublishedFiles" />
       <ComponentRef Id="StartMenuShortcutComponent" />

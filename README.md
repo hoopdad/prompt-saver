@@ -23,9 +23,13 @@ install them.
 Find your processor under **Settings > System > About > System type**.
 Windows 11, or Windows 10 22H2 with current updates, is required; no separate
 .NET installation is needed. Keep Windows updated: it supplies SQLite.
-Close Prompt Saver, double-click the matching MSI, and approve the Windows
-administrator prompt if you choose to install. Launch **Prompt Saver** from
-the Start menu afterward.
+Close Prompt Saver and double-click the matching MSI. Launch **Prompt Saver**
+from the Start menu afterward.
+
+Versions up to 1.0.4 install for all users and ask for administrator approval.
+Newer versions install only for you, without that prompt. To move to one from
+1.0.4 or older, uninstall the old version first under **Settings > Apps**, which
+does need approval. Your prompts and settings are kept.
 
 **The 1.0.4 installers are unsigned.** Windows may display an unknown-publisher
 or SmartScreen warning. There is no verified publisher identity; do not bypass

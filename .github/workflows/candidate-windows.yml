@@ -79,3 +79,30 @@ jobs:
             **/TestResults/**/*.xml
             **/TestResults/**/*.json
             **/TestResults/**/*.log
+      # Runs last because the upgrade build replaces the candidate's checksums.
+      - name: Install, upgrade and uninstall for the current user
+        shell: pwsh
+        env:
+          RID: ${{ matrix.rid }}
+        run: |
+          function Invoke-Msi([string[]] $Arguments) {
+            $process = Start-Process msiexec.exe -ArgumentList ($Arguments + '/qn', '/norestart', '/L*v', 'msi.log') -PassThru -Wait
+            if ($process.ExitCode -ne 0) { Get-Content msi.log -Tail 60; throw "msiexec $Arguments failed: $($process.ExitCode)" }
+          }
+          function Get-Installed([string] $Hive) {
+            Get-ItemProperty "${Hive}:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue | Where-Object DisplayName -eq 'Prompt Saver'
+          }
+          $program = "$env:LOCALAPPDATA\Programs\Prompt Saver\PromptSaver.Desktop.exe"
+          [xml] $project = Get-Content .\src\PromptSaver.Desktop\PromptSaver.Desktop.csproj
+          $version = [string]$project.Project.PropertyGroup.VersionPrefix
+          $next = '255.0.0'
+          .\scripts\Build-WindowsPackages.ps1 -RuntimeIdentifier $env:RID -Version $next -SkipPublish -SkipPackageTests
+          foreach ($candidate in $version, $next) {
+            Invoke-Msi '/i', ".\artifacts\installers\$env:RID\PromptSaver-$candidate-$env:RID.msi"
+            $installed = @(Get-Installed HKCU)
+            if ($installed.Count -ne 1 -or $installed[0].DisplayVersion -ne $candidate) { throw "Expected only $candidate for this user." }
+            if (Get-Installed HKLM) { throw 'The package installed for all users.' }
+            if (!(Test-Path $program)) { throw "$program is missing." }
+          }
+          Invoke-Msi '/x', $installed[0].PSChildName
+          if ((Get-Installed HKCU) -or (Test-Path $program)) { throw 'Uninstall left the program behind.' }

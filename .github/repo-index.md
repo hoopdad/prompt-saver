@@ -237,8 +237,9 @@ architectures without accepting new terms; see `docs/windows-packaging.md`.
 
 ## Freshness
 
-- Automatic installation based on `36d7855`: added `scripts/Update-PromptSaver.ps1`;
-  no files removed.
+- Per-user installer and automatic installation based on `36d7855`: added
+  `scripts/Update-PromptSaver.ps1`; no files removed. The candidate workflow now
+  installs, upgrades and uninstalls the package.
 - Automatic maintenance based on `22758b3`: added the workflow, prompt and four
   scripts above; no files removed.
 - Release 1.0.3 Windows SQLite and vulnerable-release withdrawal based on

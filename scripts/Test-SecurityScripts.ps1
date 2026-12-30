@@ -468,7 +468,7 @@ exit $status
         @{ name = 'x64-program'; installed = '1.0.2'; latest = 'v1.0.4'; machine = 0x8664; asset = 'x64'; result = 'Updated 1.0.2 to 1.0.4.' },
         @{ name = 'current'; installed = '1.0.4'; latest = 'v1.0.4'; result = 'Up to date: 1.0.4.' },
         @{ name = 'no-downgrade'; installed = '1.0.5'; latest = 'v1.0.4'; result = 'Up to date: 1.0.5.' },
-        @{ name = 'not-installed'; installed = $null; latest = 'v1.0.4'; result = 'Prompt Saver is not installed.' },
+        @{ name = 'not-installed'; installed = $null; latest = 'v1.0.4'; result = 'Prompt Saver is not installed for this user.' },
         @{ name = 'open'; installed = '1.0.2'; latest = 'v1.0.4'; machine = 0xAA64; open = $true; result = 'Waiting to install 1.0.4: Prompt Saver is open.' },
         @{ name = 'altered'; installed = '1.0.2'; latest = 'v1.0.4'; machine = 0xAA64; asset = 'arm64'; altered = $true; result = 'Failed: PromptSaver-1.0.4-win-arm64.msi does not match its published checksum.' },
         @{ name = 'installer-failed'; installed = '1.0.2'; latest = 'v1.0.4'; machine = 0xAA64; asset = 'arm64'; exit = 1603; result = 'Failed: Installing 1.0.4 failed with Windows Installer code 1603.' }
@@ -481,7 +481,7 @@ exit $status
             [BitConverter]::GetBytes([uint16]($Case.machine ?? 0)).CopyTo($exe, 0x84)
             [IO.File]::WriteAllBytes("$Output\PromptSaver.Desktop.exe", $exe)
             $state = @{ version = $Case.installed; installs = 0 }
-            function Get-ItemProperty { if ($state.version) { [pscustomobject]@{ DisplayName = 'Prompt Saver'; Publisher = 'Prompt Saver Contributors'; DisplayVersion = $state.version } } }
+            function Get-ItemProperty { if ($args[0] -like 'HKCU:*' -and $state.version) { [pscustomobject]@{ DisplayName = 'Prompt Saver'; Publisher = 'Prompt Saver Contributors'; DisplayVersion = $state.version } } }
             function Get-Process { if ($Case.open) { 'open' } }
             function Invoke-RestMethod {
                 $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::ASCII.GetBytes('installer'))).ToLowerInvariant()

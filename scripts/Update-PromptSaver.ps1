@@ -2,18 +2,15 @@
 param(
     [switch] $Register,
     [switch] $Unregister,
-    [string] $InstallDirectory = "$env:ProgramFiles\Prompt Saver",
-    # Must stay writable by administrators only: the scheduled task runs this folder's script as SYSTEM.
-    [string] $WorkDirectory = "$env:ProgramFiles\Prompt Saver Updater"
+    [string] $InstallDirectory = "$env:LOCALAPPDATA\Programs\Prompt Saver",
+    [string] $WorkDirectory = "$env:LOCALAPPDATA\Programs\Prompt Saver Updater"
 )
-# Installs the latest published release over an older one. Runs in Windows PowerShell 5.1.
+# Installs the latest published release over an older one for the current user, without elevation. Runs in Windows PowerShell 5.1.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $taskName = 'Prompt Saver Updater'
 
 if ($Register -or $Unregister) {
-    $identity = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
-    if (!$identity.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Run this from an elevated PowerShell session.' }
     if ($Unregister) {
         Unregister-ScheduledTask -TaskName $taskName -Confirm:$false
         Remove-Item -LiteralPath $WorkDirectory -Recurse -Force
@@ -22,11 +19,10 @@ if ($Register -or $Unregister) {
     $null = New-Item -ItemType Directory -Force -Path $WorkDirectory
     $script = Join-Path $WorkDirectory 'Update-PromptSaver.ps1'
     Copy-Item -LiteralPath $PSCommandPath -Destination $script -Force
-    $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$script`""
-    $triggers = @((New-ScheduledTaskTrigger -Daily -At '09:00'), (New-ScheduledTaskTrigger -AtStartup))
+    $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$script`""
+    $trigger = New-ScheduledTaskTrigger -Daily -At '09:00'
     $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -RunOnlyIfNetworkAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 1)
-    $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
-    $null = Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $triggers -Settings $settings -Principal $principal -Description 'Installs the latest published Prompt Saver release.' -Force
+    $null = Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Settings $settings -Description 'Installs the latest published Prompt Saver release.' -Force
     return
 }
 
@@ -38,12 +34,12 @@ function Write-Result([string] $Message) {
 $msi = $null
 try {
     $getInstalled = {
-        Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
+        Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
             Where-Object { $_.DisplayName -eq 'Prompt Saver' -and $_.Publisher -eq 'Prompt Saver Contributors' } |
             ForEach-Object { [version]$_.DisplayVersion } | Sort-Object | Select-Object -Last 1
     }
     $installed = & $getInstalled
-    if (!$installed) { Write-Result 'Prompt Saver is not installed.'; return }
+    if (!$installed) { Write-Result 'Prompt Saver is not installed for this user.'; return }
 
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     # Withdrawn releases are drafts, which this endpoint never returns.
