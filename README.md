@@ -17,8 +17,8 @@ install them.
 
 | Windows processor | Installer |
 | --- | --- |
-| Intel or AMD (x64) | `PromptSaver-1.0.3-win-x64.msi` |
-| ARM64 (including Snapdragon) | `PromptSaver-1.0.3-win-arm64.msi` |
+| Intel or AMD (x64) | `PromptSaver-1.0.4-win-x64.msi` |
+| ARM64 (including Snapdragon) | `PromptSaver-1.0.4-win-arm64.msi` |
 
 Find your processor under **Settings > System > About > System type**.
 Windows 11, or Windows 10 22H2 with current updates, is required; no separate
@@ -27,14 +27,14 @@ Close Prompt Saver, double-click the matching MSI, and approve the Windows
 administrator prompt if you choose to install. Launch **Prompt Saver** from
 the Start menu afterward.
 
-**The 1.0.3 installers are unsigned.** Windows may display an unknown-publisher
+**The 1.0.4 installers are unsigned.** Windows may display an unknown-publisher
 or SmartScreen warning. There is no verified publisher identity; do not bypass
 a security warning unless your organization's policy allows installation and
 you trust the release source. SHA-256 checksums and per-architecture SPDX file
 manifests are attached to the release. To check a download:
 
 ```powershell
-Get-FileHash .\PromptSaver-1.0.3-win-arm64.msi -Algorithm SHA256
+Get-FileHash .\PromptSaver-1.0.4-win-arm64.msi -Algorithm SHA256
 ```
 
 Compare the hash with the corresponding entry in the downloaded
@@ -170,7 +170,7 @@ Architecture and product decisions are documented in `docs/system-design.md`,
 unsigned local MSIs, checksums, SPDX manifests, and run package validation with:
 
 ```powershell
-.\scripts\Build-WindowsPackages.ps1 -RuntimeIdentifier all -Version 1.0.3
+.\scripts\Build-WindowsPackages.ps1 -RuntimeIdentifier all -Version 1.0.4
 ```
 
 The installers never modify `PATH` or remove
